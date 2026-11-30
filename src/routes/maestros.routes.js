@@ -225,7 +225,9 @@ router.post('/consulta/productos/desactivacion/vista', requerirEmpresa, requerir
 router.post('/consulta/productos/desactivacion/enviar', requerirEmpresa, requerirEscrituraEmpresa, async (req, res) => {
   try {
     const contexto = { idEmpresa: req.idEmpresa, acceso: req.accesoEmpresa };
-    const archivos = await desactivacion.enviarDesactivacion(contexto, req.body?.codigoAlfa, req.body?.sueltos);
+    const archivos = await desactivacion.enviarDesactivacion(contexto, req.body?.codigoAlfa, req.body?.sueltos, {
+      soloProdbase: req.body?.soloProdbase === true,
+    });
     res.json({ ok: true, archivos });
   } catch (error) { responderError(res, error); }
 });

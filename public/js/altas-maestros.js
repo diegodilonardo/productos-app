@@ -360,15 +360,22 @@ async function abrirDesactivacionProducto(codigoAlfa, boton) {
     aviso.textContent = vista.relacionesDisponibles ? '' : vista.principal.tipo === 'MODULO'
       ? 'No se pudieron verificar los sueltos en TBL_RELACION.TXT. El envío incluye solo el módulo.'
       : 'Para preparar la baja de este suelto, primero tienen que estar disponibles sus relaciones en TBL_RELACION.TXT.';
-    if (vista.productoInactivo) aviso.textContent = 'Este producto está inhabilitado en Presea.';
+    if (vista.productoInactivo) {
+      aviso.textContent = vista.prodbaseConfirmado
+        ? 'STOCK inhabilitado y baja de PRODBASE confirmada.'
+        : 'STOCK inhabilitado. PRODBASE todavía está sin verificar. Si falta aplicar la baja en PRODBASE, podés enviar solo ese DBI.';
+    }
     if (vista.bajaPendiente) {
       aviso.textContent = vista.stockAplicado
         ? 'STOCK ya figura aplicado. Para habilitar otro envío, un administrador debe verificar PRODBASE en Presea y confirmarlo acá.'
         : 'Hay una baja pendiente. El próximo envío se habilitará cuando se confirme su aplicación en STOCK y PRODBASE.';
     }
-    enviar.classList.toggle('d-none', vista.productoInactivo || vista.bajaPendiente);
-    enviar.disabled = vista.productoInactivo || vista.bajaPendiente ||
-      (!vista.relacionesDisponibles && vista.principal.tipo !== 'MODULO');
+    const soloProdbase = vista.puedeEnviarProdbase;
+    const mostrarEnvio = !vista.bajaPendiente && (!vista.productoInactivo || soloProdbase);
+    enviar.classList.toggle('d-none', !mostrarEnvio);
+    enviar.textContent = soloProdbase ? 'Enviar solo PRODBASE' : 'Enviar baja a Presea';
+    enviar.disabled = !mostrarEnvio ||
+      (!soloProdbase && !vista.relacionesDisponibles && vista.principal.tipo !== 'MODULO');
     confirmar.classList.toggle('d-none', !vista.idParaConfirmar);
     reenviar.classList.toggle('d-none', !vista.idParaReenviar);
     reenviar.disabled = false;
@@ -377,7 +384,7 @@ async function abrirDesactivacionProducto(codigoAlfa, boton) {
       if (!window.confirm(`¿Reenviar a Presea la misma baja de ${vista.cantidadParaReenviar} producto(s)?`)) return;
       reenviar.disabled = true;
       confirmar.disabled = true;
-      aviso.textContent = 'Reenviando los dos DBI a Presea…';
+      aviso.textContent = 'Reenviando a Presea los DBI que faltan…';
       try {
         const respuesta = await api(`${ruta}/reenviar`, {
           method: 'POST',
@@ -418,15 +425,16 @@ async function abrirDesactivacionProducto(codigoAlfa, boton) {
     enviar.onclick = async () => {
       const sueltos = seleccion();
       const detalle = sueltos.length ? ` junto con ${sueltos.length} suelto(s) seleccionado(s)` : '';
-      if (!window.confirm(`¿Enviar a Presea la baja de ${codigoAlfa}${detalle}?`)) return;
+      const destino = soloProdbase ? 'solo a PRODBASE' : 'a Presea';
+      if (!window.confirm(`¿Enviar ${destino} la baja de ${codigoAlfa}${detalle}?`)) return;
       enviar.disabled = true;
-      aviso.textContent = 'Enviando los dos DBI a Presea…';
+      aviso.textContent = soloProdbase ? 'Enviando el DBI de PRODBASE…' : 'Enviando la baja a Presea…';
       try {
         if (empresa !== empresaValida()) throw new Error('Cambió la empresa activa. Volvé a abrir la baja.');
         const respuesta = await api(`${ruta}/enviar`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-id-empresa': String(empresa) },
-          body: JSON.stringify({ codigoAlfa, sueltos }),
+          body: JSON.stringify({ codigoAlfa, sueltos, soloProdbase }),
         });
         dialogo.close();
         if (empresa === empresaValida() && $('tipoConsultaMaestros').value === 'PRODUCTOS') {

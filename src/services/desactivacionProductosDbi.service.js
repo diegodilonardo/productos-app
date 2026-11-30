@@ -17,9 +17,9 @@ const camposProdbase = [
     { nombre: 'NO_ACTUALI', tipo: 'L', largo: 1 },
 ];
 
-function generarDbiDesactivacion({ productos, precios }) {
-    if (!productos?.length || !precios?.length) {
-        throw new Error('La baja requiere registros para STOCK y PRODBASE.');
+function generarDbiDesactivacion({ productos = [], precios = [] }) {
+    if (!productos.length && !precios.length) {
+        throw new Error('La baja requiere registros pendientes en STOCK o PRODBASE.');
     }
 
     const stock = new Map();
@@ -51,7 +51,7 @@ function generarDbiDesactivacion({ productos, precios }) {
         return [
             ['PRODS_DESAC_STOCK.DBI', [...stock.values()], camposStock],
             ['PRODS_DESAC_PRODBASE.DBI', [...prodbase.values()], camposProdbase],
-        ].map(([nombre, registros, campos]) => {
+        ].filter(([, registros]) => registros.length).map(([nombre, registros, campos]) => {
             const ruta = path.join(carpeta, nombre);
             escribirDBFGenerico(ruta, registros, campos);
             return { nombre, contenido: fs.readFileSync(ruta) };

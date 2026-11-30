@@ -99,11 +99,24 @@ async function prepararDesactivacion(contexto, codigoAlfa, { consultarInactivo =
     };
 }
 
-async function enviarDesactivacion(contexto, codigoAlfa, sueltos) {
+async function enviarDesactivacion(contexto, codigoAlfa, sueltos, { soloProdbase = false } = {}) {
     if (!Array.isArray(sueltos)) throw new Error('La selección de sueltos es inválida.');
-    const { principal, relacionados, vista } = await prepararDesactivacion(contexto, codigoAlfa);
-    if (!vista.relacionesDisponibles && codigo(principal.TIPO_PRODUCTO) !== 'MODULO') {
+    const { principal, relacionados, vista } = await prepararDesactivacion(contexto, codigoAlfa, { consultarInactivo: true });
+    const stockInactivo = !activo(principal);
+    if (soloProdbase && !stockInactivo) {
+        throw Object.assign(new Error('STOCK ya no figura inhabilitado. Volvé a revisar la disponibilidad.'), { status: 409 });
+    }
+    if (stockInactivo && sueltos.length) {
+        throw new Error('El envío complementario de PRODBASE corresponde únicamente al producto seleccionado.');
+    }
+    if (!stockInactivo && !vista.relacionesDisponibles && codigo(principal.TIPO_PRODUCTO) !== 'MODULO') {
         throw new Error('Para preparar la baja de un suelto se necesita verificar sus curvas en TBL_RELACION.TXT.');
+    }
+    if (stockInactivo) {
+        const confirmados = await bajas.listarProductosConProdbaseConfirmado(contexto.idEmpresa);
+        if (confirmados.some(item => item.CODIGO_ALFA === codigo(principal.CODIGO_ALFA))) {
+            throw Object.assign(new Error('STOCK está inhabilitado y la baja de PRODBASE ya está confirmada.'), { status: 409 });
+        }
     }
     const seleccionados = [principal];
     for (const cod of new Set(sueltos.map(codigo))) {
@@ -116,7 +129,7 @@ async function enviarDesactivacion(contexto, codigoAlfa, sueltos) {
         throw new Error('La empresa y marca del producto no tienen una carpeta FTP de exportación activa.');
     }
     const datosDbi = {
-        productos: seleccionados.map(item => ({ CODIGO: item.CODIGO_ERP })),
+        productos: seleccionados.filter(activo).map(item => ({ CODIGO: item.CODIGO_ERP })),
         precios: seleccionados.map(item => ({
             COD_MODELO: item.CODIGO_MODELO,
             COD_CURVA: item.CODIGO_MODULO || item.CODIGO_TALLE,
@@ -154,12 +167,18 @@ async function vistaDesactivacion(contexto, codigoAlfa) {
     const { principal, vista, porCodigoPermitido } = await prepararDesactivacion(contexto, codigoAlfa, { consultarInactivo: true });
     const ruta = await resolverRuta(contexto, principal);
     const pendiente = ruta && await bajas.obtenerBaja(ruta, contexto.idEmpresa);
+    const productoInactivo = !activo(principal);
+    const prodbaseConfirmado = productoInactivo && !pendiente &&
+        (await bajas.listarProductosConProdbaseConfirmado(contexto.idEmpresa))
+            .some(item => item.CODIGO_ALFA === codigo(principal.CODIGO_ALFA));
     const gestionar = pendiente?.ENVIADO && puedeConfirmarBaja(contexto.acceso) &&
         JSON.parse(pendiente.PRODUCTOS).every(cod => porCodigoPermitido.has(cod));
     const confirmar = gestionar && pendiente.STOCK_APLICADO;
     return {
         ...vista,
-        productoInactivo: !activo(principal),
+        productoInactivo,
+        prodbaseConfirmado,
+        puedeEnviarProdbase: Boolean(ruta && productoInactivo && !pendiente && !prodbaseConfirmado),
         bajaPendiente: Boolean(pendiente),
         stockAplicado: Boolean(pendiente?.STOCK_APLICADO),
         idParaConfirmar: confirmar ? pendiente.ID_ENVIO : null,
@@ -220,7 +239,7 @@ async function reenviarBaja(contexto, codigoAlfa, idEnvio) {
         COLOR: seleccionados[indice].DETALLE_COLOR,
     }));
     const archivos = generarDbiDesactivacion({
-        productos: seleccionados.map(item => ({ CODIGO: item.CODIGO_ERP })),
+        productos: seleccionados.filter(activo).map(item => ({ CODIGO: item.CODIGO_ERP })),
         precios,
     });
     const idNuevo = randomUUID();

@@ -766,7 +766,7 @@ async function completarProductosHistoricos(idEmpresa, productos) {
   });
 }
 
-async function consultarProductos({ idEmpresa, acceso }) {
+async function consultarProductos({ idEmpresa, acceso, incluirBajas = false }) {
   const datos = await completarProductosHistoricos(idEmpresa, await repository.consultarProductos(idEmpresa));
   const permitidos = datos.filter(item => {
     const marcaPermitida = acceso.todasMarcas ||
@@ -778,7 +778,14 @@ async function consultarProductos({ idEmpresa, acceso }) {
     return marcaPermitida && rubroPermitido && licenciaPermitida(acceso, item.LICENCIA);
   });
 
-  return permitidos.map(item => {
+  const pendientes = incluirBajas
+    ? new Set(await require('../repositories/desactivacionProductos.repository').listarProductosConBajaPendiente(idEmpresa))
+    : null;
+  return permitidos.map(producto => {
+    const item = pendientes ? {
+      ...producto,
+      BAJA_PENDIENTE: pendientes.has(String(producto.CODIGO_ALFA || '').trim().toUpperCase()),
+    } : producto;
     const tieneImagen = item.ID_ALTA && item.CODIGO_ANO && item.CODIGO_TEMPORADA && item.CODIGO_MODELO && item.CODIGO_COLOR;
     if (!tieneImagen) return { ...item, URL_IMAGEN: null };
     const parametros = new URLSearchParams({

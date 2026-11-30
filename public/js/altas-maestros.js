@@ -254,6 +254,18 @@ function renderConsultaMaestros() {
   }
   $('encabezadoConsultaMaestros').innerHTML = encabezado;
   $('tablaConsultaMaestros').innerHTML = cuerpo || `<tr><td colspan="6" class="text-center py-5 text-secondary">No hay resultados.</td></tr>`;
+  if (tipo === 'PRODUCTOS') {
+    [...$('tablaConsultaMaestros').rows].forEach((fila, indice) => {
+      if (!pagina[indice]?.BAJA_PENDIENTE) return;
+      const estado = document.createElement('div');
+      estado.className = 'mt-1';
+      const insignia = document.createElement('span');
+      insignia.className = 'badge text-bg-warning';
+      insignia.textContent = 'Baja pendiente en Presea';
+      estado.append(insignia);
+      fila.cells[4].append(estado);
+    });
+  }
   if (tipo === 'PRODUCTOS' && puedeActualizarMaestros) {
     const encabezadoProductos = $('encabezadoConsultaMaestros').rows[0];
     const acciones = document.createElement('th');
@@ -269,7 +281,8 @@ function renderConsultaMaestros() {
       const boton = document.createElement('button');
       boton.type = 'button';
       boton.className = 'btn btn-sm btn-outline-danger';
-      boton.textContent = producto.ESTADO_PRODUCTO === 'INHABILITADO' ? 'Consultar baja' : 'Preparar baja';
+      boton.textContent = producto.BAJA_PENDIENTE || producto.ESTADO_PRODUCTO === 'INHABILITADO'
+        ? 'Consultar baja' : 'Preparar baja';
       boton.addEventListener('click', () => abrirDesactivacionProducto(producto.CODIGO_ALFA, boton));
       celda.append(boton);
     });
@@ -356,6 +369,9 @@ async function abrirDesactivacionProducto(codigoAlfa, boton) {
         });
         confirmar.classList.add('d-none');
         aviso.textContent = 'Baja confirmada. Ya podés preparar otro envío.';
+        if (empresa === empresaValida() && $('tipoConsultaMaestros').value === 'PRODUCTOS') {
+          await cargarConsultaMaestros();
+        }
       } catch (error) {
         aviso.textContent = error.message;
         confirmar.disabled = false;
@@ -375,6 +391,13 @@ async function abrirDesactivacionProducto(codigoAlfa, boton) {
           body: JSON.stringify({ codigoAlfa, sueltos }),
         });
         dialogo.close();
+        if (empresa === empresaValida() && $('tipoConsultaMaestros').value === 'PRODUCTOS') {
+          const incluidos = new Set([codigoAlfa, ...sueltos].map(codigo => codigo.trim().toUpperCase()));
+          for (const producto of consultaMaestros) {
+            if (incluidos.has(String(producto.CODIGO_ALFA || '').trim().toUpperCase())) producto.BAJA_PENDIENTE = true;
+          }
+          renderConsultaMaestros();
+        }
         alerta(`DBI enviados: ${respuesta.archivos.join(' y ')}. Pendientes de procesamiento en Presea.`);
       } catch (error) {
         aviso.textContent = error.message;

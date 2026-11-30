@@ -210,7 +210,7 @@ router.get(
 router.get(
   "/consulta/productos",
   ...crearRutaSimple(
-    maestrosService.consultarProductos
+    contexto => maestrosService.consultarProductos({ ...contexto, incluirBajas: true })
   )
 );
 

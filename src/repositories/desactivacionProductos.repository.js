@@ -44,4 +44,16 @@ async function actualizarReserva(idEnvio, enviada) {
     await pool.request().input('ENVIO', sql.UniqueIdentifier, idEnvio).query(consulta);
 }
 
-module.exports = { reservarBaja, obtenerBaja, actualizarReserva };
+async function listarProductosConBajaPendiente(idEmpresa) {
+    const pool = await getConnection();
+    const { recordset } = await pool.request().input('EMPRESA', sql.Int, idEmpresa).query(`
+        IF OBJECT_ID('dbo.BAJAS_PRODUCTOS_PENDIENTES', 'U') IS NOT NULL
+            SELECT DISTINCT C.value AS CODIGO_ALFA
+            FROM dbo.BAJAS_PRODUCTOS_PENDIENTES B
+            CROSS APPLY OPENJSON(B.PRODUCTOS) C
+            WHERE B.ID_EMPRESA = @EMPRESA AND B.ENVIADO = 1;
+    `);
+    return (recordset || []).map(fila => fila.CODIGO_ALFA);
+}
+
+module.exports = { reservarBaja, obtenerBaja, actualizarReserva, listarProductosConBajaPendiente };

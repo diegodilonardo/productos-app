@@ -961,6 +961,66 @@ async function existeArchivo(rutaRemota, nombreRemoto) {
 }
 
 
+const { Readable } = require('node:stream');
+const operacionesCarpeta = new Set();
+const esDbiBaja = nombre => /^PRODS_DESAC_(STOCK|PRODBASE)\.DBI(?:\.tmp)?$/i.test(nombre);
+
+async function conCarpetaReservada(carpeta, operacion) {
+    const clave = carpeta.toUpperCase();
+    if (operacionesCarpeta.has(clave)) {
+        throw Object.assign(new Error('Ya hay una operación en esta carpeta FTP. Reintentá en unos instantes.'), { status: 409 });
+    }
+    operacionesCarpeta.add(clave);
+    try {
+        return await operacion();
+    } finally {
+        operacionesCarpeta.delete(clave);
+    }
+}
+
+async function enviarDbiBaja(rutaRemota, archivos) {
+    const carpeta = texto(rutaRemota).replace(/\\+/g, '/').replace(/\/+$/g, '');
+    if (!carpeta || !archivos.length || archivos.some(archivo => !esDbiBaja(archivo.nombre))) {
+        throw new Error('El destino o los archivos de baja no son válidos.');
+    }
+    const config = obtenerConfiguracion();
+    return conCarpetaReservada(carpeta, () => ejecutarConCircuitBreaker(config, async () => {
+        const cliente = new ftp.Client(config.timeout);
+        const temporales = [];
+        const enviados = [];
+        let publicacionIniciada = false;
+        try {
+            const { host, port, user, password, secure } = config;
+            await cliente.access({ host, port, user, password, secure });
+            await cliente.cd(carpeta);
+            if ((await cliente.list()).some(archivo => esDbiBaja(archivo.name))) {
+                throw Object.assign(new Error('Hay archivos de baja pendientes en el FTP. Esperá a que Presea los procese.'), { status: 409 });
+            }
+            for (const { nombre, contenido } of archivos) {
+                const temporal = `${nombre}.tmp`;
+                temporales.push(temporal);
+                await cliente.uploadFrom(Readable.from([contenido]), temporal);
+            }
+            for (const { nombre } of archivos) {
+                publicacionIniciada = true;
+                await cliente.rename(`${nombre}.tmp`, nombre);
+                enviados.push(nombre);
+            }
+            return enviados;
+        } catch (error) {
+            for (const temporal of temporales) {
+                try { await cliente.remove(temporal, true); } catch (_) {}
+            }
+            if (publicacionIniciada) {
+                throw Object.assign(new Error('No se pudo verificar la publicación de ambos DBI. Revisá el FTP y Presea antes de reintentar.'), { envioBajaIncierto: true });
+            }
+            throw error;
+        } finally {
+            cliente.close();
+        }
+    }));
+}
+
 async function limpiarCarpeta(rutaRemota) {
 
     const config =
@@ -986,7 +1046,7 @@ async function limpiarCarpeta(rutaRemota) {
 
 
     try {
-        return await ejecutarConCircuitBreaker(
+        return await conCarpetaReservada(carpetaRemota, () => ejecutarConCircuitBreaker(
             config,
             async () => ejecutarConRetry(
                 `Limpieza ${carpetaRemota}`,
@@ -1007,6 +1067,9 @@ async function limpiarCarpeta(rutaRemota) {
                         });
 
                         await cliente.ensureDir(carpetaRemota);
+                        if ((await cliente.list()).some(archivo => esDbiBaja(archivo.name))) {
+                            throw Object.assign(new Error('Hay archivos de baja pendientes en el FTP. Esperá a que Presea los procese.'), { status: 409 });
+                        }
                         await cliente.clearWorkingDir();
 
                         return {
@@ -1021,7 +1084,7 @@ async function limpiarCarpeta(rutaRemota) {
                     }
                 }
             )
-        );
+        ));
     } catch (error) {
         const mensajeOriginal =
             error && error.message
@@ -1215,6 +1278,7 @@ module.exports = {
     verificarCarpeta,
     subirArchivo,
     existeArchivo,
+    enviarDbiBaja,
     limpiarCarpeta,
     descargarArchivos
 };

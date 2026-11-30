@@ -2,6 +2,7 @@ const express = require('express');
 const service = require('../services/altasMaestros.service');
 const { getConnection, sql } = require('../config/database');
 const { ejecutarMaestrosEmpresaAhora } = require('../jobs/importarMaestros.job');
+const { ejecutarProductosErpProgramado } = require('../jobs/productosErpSync.scheduler');
 const { requerirAutenticacion, requerirEmpresa, requerirEscrituraEmpresa, requerirAdminUsuarios } = require('../middlewares/auth.middleware');
 const router = express.Router();
 
@@ -166,6 +167,28 @@ router.post('/sincronizar', requerirEscrituraEmpresa, async (req, res) => {
       `);
     const registro = empresa.recordset[0];
     if (!registro) return res.status(404).json({ ok: false, mensaje: 'No se encontró la empresa activa.' });
+    if (!String(registro.CODIGO_EMPRESA || '').trim()) {
+      return res.status(400).json({ ok: false, mensaje: 'La empresa activa no tiene código configurado.' });
+    }
+    if (req.body?.tipo === 'PRODUCTOS') {
+      const resultado = await ejecutarProductosErpProgramado(registro.CODIGO_EMPRESA);
+      if (resultado?.omitida) {
+        return res.status(409).json({ ok: false, mensaje: 'Ya hay una actualización del maestro de productos en curso.' });
+      }
+      if (!resultado?.ok) {
+        return res.status(502).json({
+          ok: false,
+          mensaje: resultado?.motivo === 'TIMEOUT'
+            ? 'La actualización del maestro de productos superó el tiempo máximo.'
+            : 'No se pudo completar la actualización del maestro de productos de Presea.'
+        });
+      }
+      return res.json({
+        ok: true,
+        duracionMs: resultado.ms,
+        mensaje: 'El maestro de productos se actualizó desde Presea.'
+      });
+    }
     const resultado = await ejecutarMaestrosEmpresaAhora(registro.CODIGO_EMPRESA);
     if (resultado?.omitida) {
       return res.status(409).json({ ok: false, mensaje: 'Ya hay una actualización de maestros en curso. Esperá a que finalice.' });

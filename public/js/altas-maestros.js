@@ -264,12 +264,12 @@ function renderConsultaMaestros() {
       if (!producto) return;
       const celda = fila.insertCell();
       const tipoProducto = String(producto.TIPO_PRODUCTO || '').trim().toUpperCase();
-      if (producto.ESTADO_PRODUCTO === 'INHABILITADO' || !producto.CODIGO_ERP ||
+      if (!producto.CODIGO_ERP ||
           !['MODULO', 'PAR_SUELTO', 'PRIMERA', 'SEGUNDA'].includes(tipoProducto)) return;
       const boton = document.createElement('button');
       boton.type = 'button';
       boton.className = 'btn btn-sm btn-outline-danger';
-      boton.textContent = 'Preparar baja';
+      boton.textContent = producto.ESTADO_PRODUCTO === 'INHABILITADO' ? 'Consultar baja' : 'Preparar baja';
       boton.addEventListener('click', () => abrirDesactivacionProducto(producto.CODIGO_ALFA, boton));
       celda.append(boton);
     });
@@ -284,7 +284,8 @@ async function abrirDesactivacionProducto(codigoAlfa, boton) {
   const empresa = empresaValida();
   const ruta = '/api/maestros/consulta/productos/desactivacion';
   const dialogo = $('dialogoDesactivacionProducto');
-  const descargar = $('btnDescargarDesactivacionProducto');
+  const enviar = $('btnEnviarDesactivacionProducto');
+  const confirmar = $('btnConfirmarBajaAplicada');
   const aviso = $('avisoDesactivacionProducto');
   const lista = $('sueltosDesactivacionProducto');
   const advertencia = $('advertenciaSueltosDesactivacion');
@@ -328,30 +329,55 @@ async function abrirDesactivacionProducto(codigoAlfa, boton) {
     lista.onchange = actualizarAdvertencia;
     actualizarAdvertencia();
     aviso.textContent = vista.relacionesDisponibles ? '' : vista.principal.tipo === 'MODULO'
-      ? 'No se pudieron verificar los sueltos en TBL_RELACION.TXT. La descarga incluye solo el módulo.'
+      ? 'No se pudieron verificar los sueltos en TBL_RELACION.TXT. El envío incluye solo el módulo.'
       : 'Para preparar la baja de este suelto, primero tienen que estar disponibles sus relaciones en TBL_RELACION.TXT.';
-    descargar.disabled = !vista.relacionesDisponibles && vista.principal.tipo !== 'MODULO';
-    descargar.onclick = async () => {
-      descargar.disabled = true;
+    if (vista.productoInactivo) aviso.textContent = 'Este producto está inhabilitado en Presea.';
+    if (vista.bajaPendiente) {
+      aviso.textContent = vista.stockAplicado
+        ? 'STOCK ya figura aplicado. Para habilitar otro envío, un administrador debe verificar PRODBASE en Presea y confirmarlo acá.'
+        : 'Hay una baja pendiente. El próximo envío se habilitará cuando se confirme su aplicación en STOCK y PRODBASE.';
+    }
+    enviar.classList.toggle('d-none', vista.productoInactivo || vista.bajaPendiente);
+    enviar.disabled = vista.productoInactivo || vista.bajaPendiente ||
+      (!vista.relacionesDisponibles && vista.principal.tipo !== 'MODULO');
+    confirmar.classList.toggle('d-none', !vista.idParaConfirmar);
+    confirmar.disabled = false;
+    confirmar.onclick = async () => {
+      if (empresa !== empresaValida() || !vista.idParaConfirmar) return;
+      const claves = vista.preciosParaConfirmar.map(precio =>
+        [precio.COD_MODELO, precio.COD_CURVA, precio.COD_ANO, precio.DCOD_TEM, precio.COLOR].join(' / ')
+      ).join('\n');
+      if (!window.confirm(`¿Verificaste NO_ACTUALI en estos registros de PRODBASE?\nModelo / Curva / Año / Temporada / Color\n\n${claves}`)) return;
+      confirmar.disabled = true;
+      try {
+        await api(`${ruta}/confirmar`, {
+          method: 'POST',
+          body: JSON.stringify({ codigoAlfa, idEnvio: vista.idParaConfirmar }),
+        });
+        confirmar.classList.add('d-none');
+        aviso.textContent = 'Baja confirmada. Ya podés preparar otro envío.';
+      } catch (error) {
+        aviso.textContent = error.message;
+        confirmar.disabled = false;
+      }
+    };
+    enviar.onclick = async () => {
+      const sueltos = seleccion();
+      const detalle = sueltos.length ? ` junto con ${sueltos.length} suelto(s) seleccionado(s)` : '';
+      if (!window.confirm(`¿Enviar a Presea la baja de ${codigoAlfa}${detalle}?`)) return;
+      enviar.disabled = true;
+      aviso.textContent = 'Enviando los dos DBI a Presea…';
       try {
         if (empresa !== empresaValida()) throw new Error('Cambió la empresa activa. Volvé a abrir la baja.');
-        const sueltos = seleccion();
-        const respuesta = await fetch(`${ruta}/archivos`, {
+        const respuesta = await api(`${ruta}/enviar`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-id-empresa': String(empresa) },
           body: JSON.stringify({ codigoAlfa, sueltos }),
         });
-        if (!respuesta.ok) throw new Error((await respuesta.json()).mensaje);
-        const enlace = document.createElement('a');
-        enlace.href = URL.createObjectURL(await respuesta.blob());
-        enlace.download = 'desactivacion-productos.zip';
-        enlace.click();
-        setTimeout(() => URL.revokeObjectURL(enlace.href), 60_000);
-        aviso.textContent = 'Archivos generados para revisar.';
+        aviso.textContent = `DBI enviados: ${respuesta.archivos.join(' y ')}. Pendientes de procesamiento en Presea.`;
       } catch (error) {
         aviso.textContent = error.message;
-      } finally {
-        descargar.disabled = false;
+        enviar.disabled = false;
       }
     };
     dialogo.showModal();
@@ -414,11 +440,20 @@ async function actualizarMaestrosDesdePresea() {
   const btn = $('btnActualizarMaestros');
   if (!btn || !puedeActualizarMaestros) return;
   const original = btn.textContent;
+  const empresa = empresaValida();
+  const consultarProductos = !$('panelConsultaMaestros').classList.contains('d-none') &&
+    $('tipoConsultaMaestros').value === 'PRODUCTOS';
   try {
     btn.disabled = true;
     btn.textContent = 'Actualizando...';
-    alerta('Descargando e importando los maestros de Presea. Esta operación puede demorar unos minutos.', 'info');
-    const resultado = await api('/api/altas-maestros/sincronizar', { method: 'POST', body: '{}' });
+    alerta(consultarProductos
+      ? 'Actualizando el maestro de productos y su disponibilidad desde Presea.'
+      : 'Descargando e importando los maestros de Presea. Esta operación puede demorar unos minutos.', 'info');
+    const resultado = await api('/api/altas-maestros/sincronizar', {
+      method: 'POST',
+      body: JSON.stringify(consultarProductos ? { tipo: 'PRODUCTOS' } : {}),
+    });
+    if (empresa !== empresaValida()) return;
     consultaMaestros = [];
     await Promise.all([
       cargarCatalogosModelo(),

@@ -347,6 +347,7 @@ async function abrirDesactivacionProducto(codigoAlfa, boton) {
 
 async function cargarConsultaMaestros() {
   const tipo = $('tipoConsultaMaestros').value;
+  $('filtrosTipoEstadoConsulta').classList.toggle('d-none', !['MODULOS', 'PRODUCTOS'].includes(tipo));
   $('estadoConsultaModulos').classList.toggle('d-none', tipo !== 'MODULOS');
   $('filtroTipoProductos').classList.toggle('d-none', tipo !== 'PRODUCTOS');
   $('filtroEstadoProductos').classList.toggle('d-none', tipo !== 'PRODUCTOS');

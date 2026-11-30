@@ -424,8 +424,8 @@
         class="btn btn-outline-primary"
         type="button"
       >Exportar consulta</button></div>
-    <div class="card-body border-bottom"><div class="row g-2"><div
-          class="col-md-3"
+    <div class="card-body border-bottom bg-light"><div class="row g-2"><div
+          class="col-sm-4 col-xl-2"
         ><select id="tipoConsultaMaestros" class="form-select"><option
               value="MODELOS"
             >Modelos</option><option value="PRODUCTOS">Productos</option><option
@@ -434,12 +434,12 @@
               value="MODULOS"
             >Módulos / talles</option><option
               value="DISCIPLINAS"
-            >Disciplinas</option></select></div><div class="col-md-5"><input
+            >Disciplinas</option></select></div><div class="col-sm"><input
             id="buscarConsultaMaestros"
             class="form-control"
             type="search"
             placeholder="Buscar por código, descripción..."
-          /></div><div class="col-md-4"><select
+          /></div><div id="filtrosTipoEstadoConsulta" class="col-12 col-xl-6 d-none"><div class="d-flex flex-column flex-sm-row gap-2"><select
             id="estadoConsultaModulos"
             class="form-select d-none"
           ><option value="TODOS">Todos los estados</option><option
@@ -453,13 +453,13 @@
               value="MODULO"
             >Módulos</option><option value="PAR_SUELTO">Pares sueltos</option></select><select
             id="filtroEstadoProductos"
-            class="form-select d-none mt-2"
+            class="form-select d-none"
           ><option value="TODOS">Habilitados e inhabilitados</option><option
               value="HABILITADO"
             >Habilitados</option><option value="INHABILITADO">Inhabilitados en
-              Presea</option></select></div></div><div
+              Presea</option></select></div></div></div><div
         id="filtrosModelosConsulta"
-        class="row g-2 mt-1"
+        class="row g-2 mt-0"
       ><div class="col-md-4"><select
             id="filtroMarcaModelos"
             class="form-select"
@@ -472,17 +472,17 @@
         ><select id="filtroLicenciaModelos" class="form-select"><option
               value=""
             >Todas las licencias</option></select></div></div>
-      <div id="filtrosDetalleProductos" class="row g-2 mt-1 d-none">
+      <div id="filtrosDetalleProductos" class="row g-2 mt-0 d-none">
         <div class="col-md-4">
-          <label for="filtroCurvaProductos" class="form-label mb-1">Curva</label>
+          <label for="filtroCurvaProductos" class="form-label small fw-semibold text-secondary mb-1">Curva</label>
           <input id="filtroCurvaProductos" type="search" class="form-control" placeholder="Código o descripción de curva">
         </div>
         <div class="col-md-4">
-          <label for="filtroColorProductos" class="form-label mb-1">Color</label>
+          <label for="filtroColorProductos" class="form-label small fw-semibold text-secondary mb-1">Color</label>
           <input id="filtroColorProductos" type="search" class="form-control" placeholder="Código o nombre del color">
         </div>
         <div class="col-md-4">
-          <label for="filtroCodAlfaProductos" class="form-label mb-1">COD_ALFA</label>
+          <label for="filtroCodAlfaProductos" class="form-label small fw-semibold text-secondary mb-1">COD_ALFA</label>
           <input id="filtroCodAlfaProductos" type="search" class="form-control" placeholder="Código alfa completo o parcial">
         </div>
       </div>

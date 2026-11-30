@@ -374,7 +374,8 @@ async function abrirDesactivacionProducto(codigoAlfa, boton) {
           headers: { 'Content-Type': 'application/json', 'x-id-empresa': String(empresa) },
           body: JSON.stringify({ codigoAlfa, sueltos }),
         });
-        aviso.textContent = `DBI enviados: ${respuesta.archivos.join(' y ')}. Pendientes de procesamiento en Presea.`;
+        dialogo.close();
+        alerta(`DBI enviados: ${respuesta.archivos.join(' y ')}. Pendientes de procesamiento en Presea.`);
       } catch (error) {
         aviso.textContent = error.message;
         enviar.disabled = false;

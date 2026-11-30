@@ -256,14 +256,29 @@ function renderConsultaMaestros() {
   $('tablaConsultaMaestros').innerHTML = cuerpo || `<tr><td colspan="6" class="text-center py-5 text-secondary">No hay resultados.</td></tr>`;
   if (tipo === 'PRODUCTOS') {
     [...$('tablaConsultaMaestros').rows].forEach((fila, indice) => {
-      if (!pagina[indice]?.BAJA_PENDIENTE) return;
-      const estado = document.createElement('div');
-      estado.className = 'mt-1';
-      const insignia = document.createElement('span');
-      insignia.className = 'badge text-bg-warning';
-      insignia.textContent = 'Baja pendiente en Presea';
-      estado.append(insignia);
-      fila.cells[4].append(estado);
+      const producto = pagina[indice];
+      if (!producto) return;
+      const stockInactivo = producto.ESTADO_PRODUCTO === 'INHABILITADO';
+      const prodbaseConfirmado = Boolean(producto.PRODBASE_BAJA_CONFIRMADA);
+      if (!stockInactivo && !prodbaseConfirmado && !producto.BAJA_PENDIENTE) return;
+      const disponibilidad = fila.cells[4];
+      disponibilidad.querySelector('.badge').textContent = stockInactivo ? 'STOCK inhabilitado' : 'STOCK habilitado';
+      const agregarEstado = (mensaje, estilo) => {
+        const estado = document.createElement('div');
+        estado.className = 'mt-1';
+        const insignia = document.createElement('span');
+        insignia.className = `badge text-bg-${estilo}`;
+        insignia.textContent = mensaje;
+        estado.append(insignia);
+        disponibilidad.append(estado);
+      };
+      if (prodbaseConfirmado) {
+        agregarEstado('PRODBASE baja confirmada', 'secondary');
+        if (!stockInactivo) agregarEstado('Revisar diferencia con STOCK', 'warning');
+      } else {
+        agregarEstado('PRODBASE sin verificar', 'warning');
+      }
+      if (producto.BAJA_PENDIENTE) agregarEstado('Baja pendiente en Presea', 'warning');
     });
   }
   if (tipo === 'PRODUCTOS' && puedeActualizarMaestros) {
@@ -417,7 +432,10 @@ async function abrirDesactivacionProducto(codigoAlfa, boton) {
         if (empresa === empresaValida() && $('tipoConsultaMaestros').value === 'PRODUCTOS') {
           const incluidos = new Set([codigoAlfa, ...sueltos].map(codigo => codigo.trim().toUpperCase()));
           for (const producto of consultaMaestros) {
-            if (incluidos.has(String(producto.CODIGO_ALFA || '').trim().toUpperCase())) producto.BAJA_PENDIENTE = true;
+            if (incluidos.has(String(producto.CODIGO_ALFA || '').trim().toUpperCase())) {
+              producto.BAJA_PENDIENTE = true;
+              producto.PRODBASE_BAJA_CONFIRMADA = null;
+            }
           }
           renderConsultaMaestros();
         }

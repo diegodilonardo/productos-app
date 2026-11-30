@@ -83,11 +83,30 @@ async function finalizarReenvio(idEnvio, precios) {
 async function liberarBajaConfirmada(idEnvio) {
     const pool = await getConnection();
     const resultado = await pool.request().input('ENVIO', sql.UniqueIdentifier, idEnvio)
-        .query('DELETE dbo.BAJAS_PRODUCTOS_PENDIENTES WHERE ID_ENVIO = @ENVIO AND ENVIADO = 1;');
+        .query(`
+            DELETE dbo.BAJAS_PRODUCTOS_PENDIENTES
+            OUTPUT DELETED.ID_ENVIO, DELETED.ID_EMPRESA, DELETED.PRODUCTOS, DELETED.PRODBASE, SYSDATETIME()
+            INTO dbo.BAJAS_PRODUCTOS_CONFIRMADAS (ID_ENVIO, ID_EMPRESA, PRODUCTOS, PRODBASE, FECHA_CONFIRMACION)
+            WHERE ID_ENVIO = @ENVIO AND ENVIADO = 1;
+        `);
     return resultado.rowsAffected[0] === 1;
+}
+
+async function listarProductosConProdbaseConfirmado(idEmpresa) {
+    const pool = await getConnection();
+    const { recordset } = await pool.request().input('EMPRESA', sql.Int, idEmpresa).query(`
+        IF OBJECT_ID('dbo.BAJAS_PRODUCTOS_CONFIRMADAS', 'U') IS NOT NULL
+            SELECT C.value AS CODIGO_ALFA, MAX(B.FECHA_CONFIRMACION) AS FECHA
+            FROM dbo.BAJAS_PRODUCTOS_CONFIRMADAS B
+            CROSS APPLY OPENJSON(B.PRODUCTOS) C
+            WHERE B.ID_EMPRESA = @EMPRESA
+            GROUP BY C.value;
+    `);
+    return recordset || [];
 }
 
 module.exports = {
     reservarBaja, obtenerBaja, actualizarReserva, listarProductosConBajaPendiente,
     reservarReenvio, finalizarReenvio, liberarBajaConfirmada,
+    listarProductosConProdbaseConfirmado,
 };

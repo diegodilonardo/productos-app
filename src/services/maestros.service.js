@@ -2,6 +2,7 @@ const repository =
   require('../repositories/maestros.repository');
 const XLSX = require('xlsx');
 const { datosCodigoAlfa } = require('./reordenAlta.service');
+const bajas = require('../repositories/desactivacionProductos.repository');
 
 
 function codigoPermitido(lista, campo, codigo) {
@@ -778,13 +779,19 @@ async function consultarProductos({ idEmpresa, acceso, incluirBajas = false }) {
     return marcaPermitida && rubroPermitido && licenciaPermitida(acceso, item.LICENCIA);
   });
 
-  const pendientes = incluirBajas
-    ? new Set(await require('../repositories/desactivacionProductos.repository').listarProductosConBajaPendiente(idEmpresa))
-    : null;
+  const [pendientes, confirmados] = incluirBajas ? await Promise.all([
+    bajas.listarProductosConBajaPendiente(idEmpresa),
+    bajas.listarProductosConProdbaseConfirmado(idEmpresa),
+  ]) : [[], []];
+  const pendientesPorCodigo = new Set(pendientes);
+  const prodbasePorCodigo = new Map(confirmados.map(fila => [fila.CODIGO_ALFA, fila.FECHA]));
   return permitidos.map(producto => {
-    const item = pendientes ? {
+    const codigoAlfa = String(producto.CODIGO_ALFA || '').trim().toUpperCase();
+    const bajaPendiente = pendientesPorCodigo.has(codigoAlfa);
+    const item = incluirBajas ? {
       ...producto,
-      BAJA_PENDIENTE: pendientes.has(String(producto.CODIGO_ALFA || '').trim().toUpperCase()),
+      BAJA_PENDIENTE: bajaPendiente,
+      PRODBASE_BAJA_CONFIRMADA: bajaPendiente ? null : prodbasePorCodigo.get(codigoAlfa) || null,
     } : producto;
     const tieneImagen = item.ID_ALTA && item.CODIGO_ANO && item.CODIGO_TEMPORADA && item.CODIGO_MODELO && item.CODIGO_COLOR;
     if (!tieneImagen) return { ...item, URL_IMAGEN: null };

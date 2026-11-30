@@ -57,6 +57,8 @@ async function iniciarSeguimiento() {
   idEmpresaSeguimiento =
     obtenerEmpresaActivaSeguimiento();
   seleccionEan = cargarSeleccionEan();
+  const filtroEstadoEan = document.getElementById('filtroEstadoEan');
+  if (filtroEstadoEan) filtroEstadoEan.value = 'PENDIENTE_GS1';
 
   document
     .getElementById('btnActualizarSeguimiento')

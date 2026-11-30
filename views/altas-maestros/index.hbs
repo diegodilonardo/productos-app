@@ -401,6 +401,15 @@
   </div>
 </div>
 <div id="panelConsultaMaestros" class="d-none">
+  <dialog id="dialogoBajaMultiple" class="border rounded-3 shadow p-4" aria-labelledby="tituloBajaMultiple">
+    <h2 id="tituloBajaMultiple" class="h5">Preparar baja de productos seleccionados</h2>
+    <div id="detalleBajaMultiple" class="mb-3 overflow-auto" style="max-height: 50vh"></div>
+    <p id="avisoBajaMultiple" role="status"></p>
+    <form method="dialog" class="d-flex justify-content-end gap-2">
+      <button type="submit" class="btn btn-outline-secondary">Cerrar</button>
+      <button type="button" id="btnEnviarBajaMultiple" class="btn btn-danger">Enviar lote a Presea</button>
+    </form>
+  </dialog>
   <dialog id="dialogoDesactivacionProducto" class="border rounded-3 shadow p-4" aria-labelledby="tituloDesactivacionProducto">
     <h2 id="tituloDesactivacionProducto" class="h5">Preparar baja de productos</h2>
     <p id="principalDesactivacionProducto" class="fw-semibold"></p>
@@ -422,11 +431,14 @@
     ><div><h2 class="h5 mb-1">Consulta de maestros</h2><div
           id="resumenConsultaMaestros"
           class="small text-secondary"
-        >Seleccione un maestro para consultar.</div></div><button
+        >Seleccione un maestro para consultar.</div></div><div class="d-flex flex-wrap gap-2">
+      <button id="btnPrepararBajaMultiple" class="btn btn-outline-danger d-none" type="button" disabled>Preparar baja (0)</button>
+      <button id="btnLimpiarBajaMultiple" class="btn btn-outline-secondary d-none" type="button">Limpiar selección</button>
+      <button
         id="btnExportarConsultaMaestros"
         class="btn btn-outline-primary"
         type="button"
-      >Exportar consulta</button></div>
+      >Exportar consulta</button></div></div>
     <div class="card-body border-bottom bg-light"><div class="row g-2"><div
           class="col-sm-4 col-xl-2"
         ><select id="tipoConsultaMaestros" class="form-select"><option

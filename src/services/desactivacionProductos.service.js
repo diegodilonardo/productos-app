@@ -18,10 +18,12 @@ async function resolverRuta(contexto, principal) {
     return String(config?.FTP_RUTA_EXPORTACION || '').trim().replace(/\\+/g, '/').replace(/\/+$/g, '');
 }
 
-async function prepararDesactivacion(contexto, codigoAlfa, { consultarInactivo = false } = {}) {
+async function prepararDesactivacion(contexto, codigoAlfa, { consultarInactivo = false, porCodigoPermitido, cargarDatos } = {}) {
     const principalCodigo = codigo(codigoAlfa);
-    const permitidos = await maestros.consultarProductos(contexto);
-    const porCodigoPermitido = new Map(permitidos.map(item => [codigo(item.CODIGO_ALFA), item]));
+    if (!porCodigoPermitido) {
+        const permitidos = await maestros.consultarProductos(contexto);
+        porCodigoPermitido = new Map(permitidos.map(item => [codigo(item.CODIGO_ALFA), item]));
+    }
     const principal = porCodigoPermitido.get(principalCodigo);
     if (!principal || (!consultarInactivo && !activo(principal))) {
         throw new Error('El producto está inhabilitado o fuera de tu alcance.');
@@ -39,41 +41,18 @@ async function prepararDesactivacion(contexto, codigoAlfa, { consultarInactivo =
         } };
     }
 
-    const [relaciones, productos] = await Promise.all([
-        cargarRelaciones(contexto.idEmpresa, { sinFallback: true }).catch(error => {
-            console.warn(`[BAJA PRODUCTOS] Relaciones no disponibles para empresa ${contexto.idEmpresa}: ${error.message}`);
-            return null;
-        }),
-        repositorio.consultarProductos(contexto.idEmpresa),
-    ]);
-    const porCodigo = new Map(productos.map(item => [codigo(item.CODIGO_ALFA), item]));
-    const porCurva = new Map();
-    const secundarias = new Set();
-    for (const [modulo, relacionados] of relaciones || []) {
-        if (!activo(porCodigo.get(modulo))) continue;
-        const sueltos = new Set(relacionados);
-        for (const relacionado of relacionados) {
-            const segunda = candidatosSegunda(relacionado).find(candidato =>
-                porCodigo.has(candidato) && (!porCodigo.get(relacionado)?.CODIGO_MARCA ||
-                    porCodigo.get(relacionado).CODIGO_MARCA === porCodigo.get(candidato).CODIGO_MARCA)
-            );
-            if (segunda) {
-                sueltos.add(segunda);
-                secundarias.add(segunda);
-            }
-        }
-        porCurva.set(modulo, sueltos);
-    }
+    const { relaciones, porCodigo, porCurva, curvasPorSuelto, secundarias } =
+        await (cargarDatos ? cargarDatos() : cargarDatosRelaciones(contexto));
     const relacionesDisponibles = Boolean(relaciones && (esModulo ? porCurva.has(principalCodigo) : relaciones.size));
 
     const resumir = (cod, producto) => {
-        const curvas = [...porCurva].filter(([modulo, sueltos]) => modulo !== principalCodigo && sueltos.has(cod));
+        const curvas = (curvasPorSuelto.get(cod) || []).filter(modulo => modulo !== principalCodigo);
         return {
             codigoAlfa: cod,
-            detalle: producto.DETALLE_PRODUCTO || cod,
+            detalle: producto.DETALLE_PRODUCTO || producto.DETALLE_MODELO || cod,
             tipo: secundarias.has(cod) ? 'SEGUNDA' : codigo(producto.TIPO_PRODUCTO),
             curvasActivas: curvas.length,
-            curvasVisibles: curvas.map(([modulo]) => modulo).filter(modulo => porCodigoPermitido.has(modulo)),
+            curvasVisibles: curvas.filter(modulo => porCodigoPermitido.has(modulo)),
         };
     };
     const relacionados = new Map();
@@ -98,6 +77,40 @@ async function prepararDesactivacion(contexto, codigoAlfa, { consultarInactivo =
             relacionesDisponibles,
         },
     };
+}
+
+async function cargarDatosRelaciones(contexto) {
+    const [relaciones, productos] = await Promise.all([
+        cargarRelaciones(contexto.idEmpresa, { sinFallback: true }).catch(error => {
+            console.warn(`[BAJA PRODUCTOS] Relaciones no disponibles para empresa ${contexto.idEmpresa}: ${error.message}`);
+            return null;
+        }),
+        repositorio.consultarProductos(contexto.idEmpresa),
+    ]);
+    const porCodigo = new Map(productos.map(item => [codigo(item.CODIGO_ALFA), item]));
+    const porCurva = new Map();
+    const curvasPorSuelto = new Map();
+    const secundarias = new Set();
+    for (const [modulo, relacionados] of relaciones || []) {
+        if (!activo(porCodigo.get(modulo))) continue;
+        const sueltos = new Set(relacionados);
+        for (const relacionado of relacionados) {
+            const segunda = candidatosSegunda(relacionado).find(candidato =>
+                porCodigo.has(candidato) && (!porCodigo.get(relacionado)?.CODIGO_MARCA ||
+                    porCodigo.get(relacionado).CODIGO_MARCA === porCodigo.get(candidato).CODIGO_MARCA)
+            );
+            if (segunda) {
+                sueltos.add(segunda);
+                secundarias.add(segunda);
+            }
+        }
+        porCurva.set(modulo, sueltos);
+        for (const suelto of sueltos) {
+            if (!curvasPorSuelto.has(suelto)) curvasPorSuelto.set(suelto, []);
+            curvasPorSuelto.get(suelto).push(modulo);
+        }
+    }
+    return { relaciones, porCodigo, porCurva, curvasPorSuelto, secundarias };
 }
 
 async function enviarDesactivacion(contexto, codigoAlfa, sueltos, { soloProdbase = false } = {}) {
@@ -128,6 +141,10 @@ async function enviarDesactivacion(contexto, codigoAlfa, sueltos, { soloProdbase
     if (!ruta) {
         throw new Error('La empresa y marca del producto no tienen una carpeta FTP de exportación activa.');
     }
+    return enviarSeleccion(contexto, ruta, seleccionados);
+}
+
+async function enviarSeleccion(contexto, ruta, seleccionados, estadosProdbase) {
     const datosDbi = {
         productos: seleccionados.filter(activo).map(item => ({ CODIGO: item.CODIGO_ERP })),
         precios: seleccionados.map(item => ({
@@ -138,7 +155,10 @@ async function enviarDesactivacion(contexto, codigoAlfa, sueltos, { soloProdbase
             COLOR: item.DETALLE_COLOR,
         })),
     };
-    const archivos = generarDbiDesactivacion(datosDbi);
+    const archivos = generarDbiDesactivacion({
+        ...datosDbi,
+        precios: datosDbi.precios.filter((_, indice) => estadoProductoProdbase(estadosProdbase, seleccionados[indice]) !== true),
+    });
     const idEnvio = randomUUID();
     try {
         await bajas.reservarBaja({
@@ -262,4 +282,75 @@ async function reenviarBaja(contexto, codigoAlfa, idEnvio) {
     return enviados;
 }
 
-module.exports = { vistaDesactivacion, enviarDesactivacion, confirmarBaja, reenviarBaja };
+async function prepararBajaMultiple(contexto, codigos) {
+    if (!Array.isArray(codigos) || !codigos.length || codigos.some(valor => typeof valor !== 'string' || !codigo(valor))) {
+        throw new Error('Seleccioná los productos que querés dar de baja.');
+    }
+    const principales = new Map();
+    const sueltos = new Map();
+    const vistaPrincipales = [];
+    const vistaSueltos = new Map();
+    const modulosSinRelaciones = [];
+    const codigosUnicos = new Set(codigos.map(codigo));
+    const [permitidos, estadosProdbase] = await Promise.all([
+        maestros.consultarProductos(contexto),
+        obtenerEstadosProdbase(contexto.acceso),
+    ]);
+    const porCodigoPermitido = new Map(permitidos.map(item => [codigo(item.CODIGO_ALFA), item]));
+    const marcas = new Set([...codigosUnicos].map(cod => codigo(porCodigoPermitido.get(cod)?.CODIGO_MARCA)));
+    if (marcas.size !== 1 || marcas.has('')) {
+        throw new Error('Seleccioná productos de una misma marca con ficha disponible para enviarlos juntos.');
+    }
+    const ruta = await resolverRuta(contexto, porCodigoPermitido.get(codigosUnicos.values().next().value));
+    if (!ruta) throw new Error('La marca no tiene una carpeta FTP de exportación activa.');
+    if (await bajas.obtenerBaja(ruta, contexto.idEmpresa)) {
+        throw Object.assign(new Error('Hay una baja pendiente para esta carpeta. Consultala antes de enviar otro lote.'), { status: 409 });
+    }
+    let datosRelaciones;
+    const cargarDatos = () => datosRelaciones ||= cargarDatosRelaciones(contexto);
+    let confirmados;
+    for (const cod of codigosUnicos) {
+        const { principal, relacionados, vista } = await prepararDesactivacion(contexto, cod, {
+            consultarInactivo: true, porCodigoPermitido, cargarDatos,
+        });
+        const stockInactivo = !activo(principal);
+        const precioInactivo = estadoProductoProdbase(estadosProdbase, principal);
+        if (stockInactivo && precioInactivo === null && !confirmados) {
+            confirmados = new Set((await bajas.listarProductosConProdbaseConfirmado(contexto.idEmpresa)).map(item => item.CODIGO_ALFA));
+        }
+        if (stockInactivo && (precioInactivo ?? confirmados?.has(cod))) {
+            throw new Error(`El producto ${cod} ya figura inhabilitado en STOCK y PRODBASE. Quitalo de la selección.`);
+        }
+        if (!stockInactivo && !vista.relacionesDisponibles) {
+            if (vista.principal.tipo !== 'MODULO') throw new Error(`No se pudieron verificar las curvas del suelto ${cod}.`);
+            modulosSinRelaciones.push(cod);
+        }
+        principales.set(cod, principal);
+        vistaPrincipales.push({ ...vista.principal, stockPendiente: !stockInactivo, prodbasePendiente: precioInactivo !== true });
+        for (const relacionado of vista.sueltos) {
+            if (codigosUnicos.has(relacionado.codigoAlfa)) continue;
+            sueltos.set(relacionado.codigoAlfa, relacionados.get(relacionado.codigoAlfa));
+            if (!vistaSueltos.has(relacionado.codigoAlfa)) vistaSueltos.set(relacionado.codigoAlfa, relacionado);
+        }
+    }
+    return {
+        ruta, principales, sueltos, estadosProdbase,
+        vista: { principales: vistaPrincipales, sueltos: [...vistaSueltos.values()], modulosSinRelaciones },
+    };
+}
+
+async function vistaBajaMultiple(contexto, codigos) {
+    return (await prepararBajaMultiple(contexto, codigos)).vista;
+}
+
+async function enviarBajaMultiple(contexto, codigos, codigosSueltos) {
+    if (!Array.isArray(codigosSueltos)) throw new Error('La selección de sueltos es inválida.');
+    const { ruta, principales, sueltos, estadosProdbase } = await prepararBajaMultiple(contexto, codigos);
+    for (const cod of new Set(codigosSueltos.map(codigo))) {
+        if (!sueltos.has(cod)) throw new Error(`El suelto ${cod} ya no está disponible para este lote.`);
+        principales.set(cod, sueltos.get(cod));
+    }
+    return enviarSeleccion(contexto, ruta, [...principales.values()], estadosProdbase);
+}
+
+module.exports = { vistaDesactivacion, enviarDesactivacion, confirmarBaja, reenviarBaja, vistaBajaMultiple, enviarBajaMultiple };

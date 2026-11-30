@@ -248,6 +248,22 @@ router.post('/consulta/productos/desactivacion/reenviar', requerirEmpresa, reque
   } catch (error) { responderError(res, error); }
 });
 
+router.post('/consulta/productos/desactivacion/lote/vista', requerirEmpresa, requerirEscrituraEmpresa, async (req, res) => {
+  try {
+    const vista = await desactivacion.vistaBajaMultiple({ idEmpresa: req.idEmpresa, acceso: req.accesoEmpresa }, req.body?.codigos);
+    res.json({ ok: true, vista });
+  } catch (error) { responderError(res, error); }
+});
+
+router.post('/consulta/productos/desactivacion/lote/enviar', requerirEmpresa, requerirEscrituraEmpresa, async (req, res) => {
+  try {
+    const archivos = await desactivacion.enviarBajaMultiple(
+      { idEmpresa: req.idEmpresa, acceso: req.accesoEmpresa }, req.body?.codigos, req.body?.sueltos
+    );
+    res.json({ ok: true, archivos });
+  } catch (error) { responderError(res, error); }
+});
+
 router.get('/consulta/productos/exportar', requerirEmpresa, async (req, res) => {
   try {
     const filas = await maestrosService.consultarProductos({

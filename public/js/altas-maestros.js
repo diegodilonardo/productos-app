@@ -2,6 +2,7 @@ document.addEventListener('DOMContentLoaded', iniciar);
 const $ = id => document.getElementById(id);
 let vistaPreviaModelos = [];
 let consultaMaestros = [];
+const seleccionBajaMultiple = new Set();
 let paginaConsultaMaestros = 1;
 let solicitudMaestroPorConfirmar = null;
 let puedeAdministrarEan = false;
@@ -285,18 +286,41 @@ function renderConsultaMaestros() {
       if (producto.BAJA_PENDIENTE) agregarEstado('Baja pendiente en Presea', 'warning');
     });
   }
-  if (tipo === 'PRODUCTOS' && puedeActualizarMaestros) {
+  const botonLote = $('btnPrepararBajaMultiple');
+  const permiteLote = tipo === 'PRODUCTOS' && puedeActualizarMaestros;
+  botonLote.classList.toggle('d-none', !permiteLote);
+  actualizarBotonBajaMultiple();
+  if (permiteLote) {
     const encabezadoProductos = $('encabezadoConsultaMaestros').rows[0];
+    const seleccionar = document.createElement('th');
+    seleccionar.textContent = 'Selección';
+    encabezadoProductos.prepend(seleccionar);
     const acciones = document.createElement('th');
     acciones.textContent = 'Acciones';
     encabezadoProductos.append(acciones);
     [...$('tablaConsultaMaestros').rows].forEach((fila, indice) => {
       const producto = pagina[indice];
       if (!producto) return;
+      const celdaSeleccion = fila.insertCell(0);
       const celda = fila.insertCell();
       const tipoProducto = String(producto.TIPO_PRODUCTO || '').trim().toUpperCase();
       if (!producto.CODIGO_ERP ||
           !['MODULO', 'PAR_SUELTO', 'PRIMERA', 'SEGUNDA'].includes(tipoProducto)) return;
+      const bajaCompleta = producto.ESTADO_PRODUCTO === 'INHABILITADO' &&
+        (producto.PRODBASE_INHABILITADO ?? Boolean(producto.PRODBASE_BAJA_CONFIRMADA));
+      if (!bajaCompleta && !producto.BAJA_PENDIENTE && producto.CODIGO_MARCA) {
+        const casilla = document.createElement('input');
+        casilla.type = 'checkbox';
+        casilla.className = 'form-check-input';
+        casilla.setAttribute('aria-label', `Seleccionar ${producto.CODIGO_ALFA} para baja`);
+        casilla.checked = seleccionBajaMultiple.has(producto.CODIGO_ALFA);
+        casilla.onchange = () => {
+          if (casilla.checked) seleccionBajaMultiple.add(producto.CODIGO_ALFA);
+          else seleccionBajaMultiple.delete(producto.CODIGO_ALFA);
+          actualizarBotonBajaMultiple();
+        };
+        celdaSeleccion.append(casilla);
+      }
       const boton = document.createElement('button');
       boton.type = 'button';
       boton.className = 'btn btn-sm btn-outline-danger';
@@ -312,6 +336,86 @@ function renderConsultaMaestros() {
   $('btnAnteriorConsultaMaestros').disabled = paginaConsultaMaestros <= 1;
   $('btnSiguienteConsultaMaestros').disabled = paginaConsultaMaestros >= paginas;
 }
+function actualizarBotonBajaMultiple() {
+  const boton = $('btnPrepararBajaMultiple');
+  boton.disabled = seleccionBajaMultiple.size === 0;
+  boton.textContent = `Preparar baja (${seleccionBajaMultiple.size})`;
+  $('btnLimpiarBajaMultiple').classList.toggle('d-none', boton.classList.contains('d-none') || boton.disabled);
+}
+
+async function abrirBajaMultiple() {
+  const empresa = empresaValida();
+  const codigos = [...seleccionBajaMultiple];
+  if (!empresa || !codigos.length) return;
+  const ruta = '/api/maestros/consulta/productos/desactivacion/lote';
+  const dialogo = $('dialogoBajaMultiple');
+  const detalle = $('detalleBajaMultiple');
+  const aviso = $('avisoBajaMultiple');
+  const enviar = $('btnEnviarBajaMultiple');
+  detalle.replaceChildren();
+  aviso.textContent = 'Verificando los productos seleccionados…';
+  enviar.disabled = true;
+  dialogo.showModal();
+  try {
+    const { vista } = await api(`${ruta}/vista`, { method: 'POST', body: JSON.stringify({ codigos }) });
+    if (!dialogo.open || empresa !== empresaValida()) return;
+    const lista = document.createElement('ul');
+    for (const item of vista.principales) {
+      const fila = document.createElement('li');
+      const tablas = [item.stockPendiente && 'STOCK', item.prodbasePendiente && 'PRODBASE'].filter(Boolean).join(' y ');
+      fila.textContent = `${item.codigoAlfa} · ${item.detalle} · ${tablas}${item.curvasActivas ? ` · Usado en ${item.curvasActivas} curva(s) activa(s)` : ''}`;
+      lista.append(fila);
+    }
+    detalle.append(lista);
+    const seleccionables = [];
+    if (vista.sueltos.length) {
+      const titulo = document.createElement('p');
+      titulo.className = 'fw-semibold mb-1';
+      titulo.textContent = 'Sueltos relacionados que también querés desactivar';
+      detalle.append(titulo);
+    }
+    for (const item of vista.sueltos) {
+      const opcion = document.createElement('label');
+      opcion.className = 'd-block py-1';
+      const casilla = document.createElement('input');
+      casilla.type = 'checkbox';
+      casilla.className = 'form-check-input me-2';
+      casilla.value = item.codigoAlfa;
+      seleccionables.push(casilla);
+      opcion.append(casilla, `${item.codigoAlfa} · ${item.tipo}${item.curvasActivas ? ` · Usado en ${item.curvasActivas} curva(s) activa(s)` : ''}`);
+      detalle.append(opcion);
+    }
+    aviso.textContent = vista.modulosSinRelaciones.length
+      ? `No se pudieron verificar los sueltos de ${vista.modulosSinRelaciones.join(', ')}. Para esos módulos se enviará solo la baja del módulo.`
+      : '';
+    enviar.disabled = false;
+    enviar.onclick = async () => {
+      if (empresa !== empresaValida()) return;
+      const sueltos = seleccionables.filter(casilla => casilla.checked).map(casilla => casilla.value);
+      const compartidos = [...vista.principales, ...vista.sueltos.filter(item => sueltos.includes(item.codigoAlfa))]
+        .filter(item => item.curvasActivas);
+      const advertencia = compartidos.length
+        ? `\nLos siguientes productos están vinculados a otras curvas activas: ${compartidos.map(item => item.codigoAlfa).join(', ')}.`
+        : '';
+      if (!window.confirm(`¿Enviar a Presea la baja de ${codigos.length + sueltos.length} producto(s)?${advertencia}`)) return;
+      enviar.disabled = true;
+      aviso.textContent = 'Enviando lote a Presea…';
+      try {
+        const respuesta = await api(`${ruta}/enviar`, { method: 'POST', body: JSON.stringify({ codigos, sueltos }) });
+        for (const codigo of codigos) seleccionBajaMultiple.delete(codigo);
+        dialogo.close();
+        await cargarConsultaMaestros();
+        alerta(`DBI enviados: ${respuesta.archivos.join(' y ')}. Pendientes de procesamiento en Presea.`);
+      } catch (error) {
+        aviso.textContent = error.message;
+        enviar.disabled = false;
+      }
+    };
+  } catch (error) {
+    aviso.textContent = error.message;
+  }
+}
+
 async function abrirDesactivacionProducto(codigoAlfa, boton) {
   const empresa = empresaValida();
   const ruta = '/api/maestros/consulta/productos/desactivacion';
@@ -1010,6 +1114,11 @@ async function iniciar() {
   $('btnAnteriorConsultaMaestros').addEventListener('click', () => { paginaConsultaMaestros -= 1; renderConsultaMaestros(); });
   $('btnSiguienteConsultaMaestros').addEventListener('click', () => { paginaConsultaMaestros += 1; renderConsultaMaestros(); });
   $('btnExportarConsultaMaestros').addEventListener('click', exportarConsultaMaestros);
+  $('btnPrepararBajaMultiple').addEventListener('click', abrirBajaMultiple);
+  $('btnLimpiarBajaMultiple').addEventListener('click', () => {
+    seleccionBajaMultiple.clear();
+    renderConsultaMaestros();
+  });
   $('tipoMaestro').addEventListener('change', ajustarCampos);
   $('tipoMaestro').addEventListener('change', () => $('camposModuloPrevios').classList.toggle('d-none', $('tipoMaestro').value !== 'MODULO'));
   $('tipoMaestro').addEventListener('change', () => $('referenciasColor').classList.toggle('d-none', $('tipoMaestro').value !== 'COLOR'));
@@ -1039,6 +1148,7 @@ async function iniciar() {
   });
   $('formAltaMaestro').addEventListener('submit', guardar);
   window.addEventListener('app:empresa-cambiada', event => {
+    seleccionBajaMultiple.clear();
     event.preventDefault();
     if (!$('panelDestinos').classList.contains('d-none')) {
       $('formDestino').reset();

@@ -130,6 +130,7 @@ async function iniciarSeguimiento() {
   document.getElementById('archivoCodigosEanGs1')?.addEventListener('change', importarCodigosEanGs1);
   document.getElementById('btnExportarGtinDbi')?.addEventListener('click', exportarGtinDbi);
   document.getElementById('btnEnviarGtinPresea')?.addEventListener('click', enviarGtinPresea);
+  document.getElementById('btnActualizarMaestroEan')?.addEventListener('click', actualizarMaestroEan);
   document.getElementById('btnImprimirEtiquetasEan')?.addEventListener('click', imprimirEtiquetasEan);
   document.getElementById('btnDescargarEtiquetasEan')?.addEventListener('click', descargarEtiquetasEan);
 
@@ -812,6 +813,26 @@ async function enviarGtinPresea() {
   } finally {actualizarBotonImagenesEan(false)}
 }
 
+async function actualizarMaestroEan(event) {
+  const boton = event.currentTarget;
+  const empresa = idEmpresaSeguimiento;
+  if (!empresa || boton.disabled) return;
+
+  boton.disabled = true;
+  boton.textContent = 'Verificando EAN...';
+  try {
+    const data = await apiSeguimiento('/api/seguimiento/ean/actualizar-maestro', { method: 'POST' });
+    if (idEmpresaSeguimiento !== empresa) return;
+    await cargarTodo();
+    if (idEmpresaSeguimiento === empresa) mostrarToastSeguimiento(data.mensaje, 'success');
+  } catch (error) {
+    if (idEmpresaSeguimiento === empresa) mostrarToastSeguimiento(error.message, 'danger');
+  } finally {
+    boton.disabled = false;
+    boton.textContent = 'Verificar EAN en Presea';
+  }
+}
+
 async function imprimirEtiquetasEan() {
   const clavesImprimibles = productosSeleccionadosEan('CONFIRMADO_ERP', 'NO_REQUERIDO').map(claveProductoEan);
   if (!clavesImprimibles.length || !idEmpresaSeguimiento) return;
@@ -947,18 +968,19 @@ function prepararDescargaEan(event) {
   event.currentTarget.href = `/api/seguimiento/ean/pendientes.xlsx?idEmpresa=${encodeURIComponent(idEmpresaSeguimiento)}`;
 }
 
-async function apiSeguimiento(url) {
+async function apiSeguimiento(url, opciones = {}) {
   const response = await fetch(
     url,
     idEmpresaSeguimiento
       ? {
+          ...opciones,
           headers: {
             Accept: 'application/json',
             'x-id-empresa':
               String(idEmpresaSeguimiento)
           }
         }
-      : undefined
+      : opciones
   );
 
   let data = null;

@@ -9,6 +9,8 @@ Esta guía documenta los procesos ejecutables disponibles en el proyecto. Antes 
 | `actualizar-produccion.ps1` | Actualizar la aplicación publicada | Sí, código y servicio | Producción |
 | `publicar-dev.ps1` | Publicar cambios desde desarrollo | Sí, Git remoto | Desarrollo |
 | `backup-productos-app.ps1` | Backup FULL o DIFF de SQL Server | Crea y elimina backups vencidos | Producción |
+| `backup-instancia-sql.ps1` | Respaldo general de la instancia SQL Server | Crea, verifica, copia y aplica retención a los respaldos | Producción |
+| `backup-instancia.funciones.ps1` | Funciones de respaldo y retención utilizadas por el script de instancia | Se carga desde el script principal | Uso interno |
 | `instalar-tareas-backup-sql.ps1` | Crear tareas programadas de backup | Sí, Programador de tareas | Instalación |
 | `reenviar-altas-maestros.js` | Recuperar DBI de maestros eliminados del FTP | Opcional | Incidente FTP |
 | `regenerar-dbi-alta.js` | Regenerar DBI de un Alta en una carpeta local | No | Diagnóstico/recuperación |
@@ -110,6 +112,8 @@ Ejemplo personalizado:
 ```
 
 Requiere `sqlcmd`, permisos de backup en SQL Server y acceso de escritura a ambas carpetas. Elimina únicamente backups vencidos que coincidan con el patrón administrado por el script.
+
+Sin indicar `-BaseDatos`, el script delega el respaldo general en `backup-instancia-sql.ps1`. La guía de respaldo general describe el alcance, la configuración y la retención. [Guía de respaldo general de SQL Server](backup-general-sql.md)
 
 ### `scripts/instalar-tareas-backup-sql.ps1`
 

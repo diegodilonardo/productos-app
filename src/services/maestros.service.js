@@ -1,6 +1,7 @@
 const repository =
   require('../repositories/maestros.repository');
 const XLSX = require('xlsx');
+const { datosCodigoAlfa } = require('./reordenAlta.service');
 
 
 function codigoPermitido(lista, campo, codigo) {
@@ -701,8 +702,67 @@ async function consultarModelos({ idEmpresa, acceso }) {
   });
 }
 
+async function completarProductosHistoricos(idEmpresa, productos) {
+  if (productos.every(item => item.ID_ALTA)) return productos;
+  const [modelos, marcas, temporadas, colores, curvas] = await Promise.all([
+    repository.buscarModelos({ idEmpresa, sinLimite: true }),
+    simple(idEmpresa, 'MAESTRO_MARCAS', ['CODIGO_MARCA', 'DETALLE_MARCA'], 'CODIGO_MARCA'),
+    obtenerTemporadas({ idEmpresa }),
+    simple(idEmpresa, 'MAESTRO_COLORES', ['CODIGO_COLOR', 'DETALLE_COLOR'], 'CODIGO_COLOR'),
+    repository.obtenerTallesModulosConsulta(idEmpresa),
+  ]);
+  const normalizar = valor => String(valor ?? '').trim().toUpperCase();
+  const porCodigo = (filas, campo) => new Map(filas.map(fila => [normalizar(fila[campo]), fila]));
+  const curvaPorCodigo = porCodigo(curvas, 'CODIGO_MODULO');
+  const temporadaPorCodigo = porCodigo(temporadas, 'CODIGO_TEMPORADA');
+  const colorPorCodigo = porCodigo(colores, 'CODIGO_COLOR');
+  const marcaPorNombre = porCodigo(marcas, 'DETALLE_MARCA');
+  const marcaPorCodigo = porCodigo(marcas, 'CODIGO_MARCA');
+  const modelosPorRubro = new Map();
+  for (const modelo of modelos) {
+    const clave = [normalizar(modelo.CODIGO_MODELO), normalizar(modelo.RUBRO_MODELO)].join('|');
+    if (!modelosPorRubro.has(clave)) modelosPorRubro.set(clave, modelo);
+    else modelosPorRubro.set(clave, null);
+  }
+  return productos.map(item => {
+    if (item.ID_ALTA) return item;
+    const alfa = normalizar(item.CODIGO_ALFA);
+    if (!/^(?:\d{4}[A-Z0-9]{11}|\d{4}MT\d{3}\d[A-Z0-9]{4})$/.test(alfa)) return item;
+    const datos = datosCodigoAlfa(alfa);
+    const esModulo = /^[03456789]$/.test(datos.clasificacion);
+    const esSuelto = /^[12]$/.test(datos.clasificacion);
+    if (!esModulo && !esSuelto) return item;
+    const rubro = normalizar(item.DETALLE_RUBRO);
+    const modelo = modelosPorRubro.get(`${datos.modeloCrudo}|${rubro}`) ||
+      modelosPorRubro.get(`${datos.modeloAlternativo}|${rubro}`);
+    const marca = marcaPorNombre.get(normalizar(modelo?.MARCA_MODELO)) ||
+      marcaPorCodigo.get(normalizar(modelo?.MARCA_MODELO));
+    const curva = esModulo ? curvaPorCodigo.get(datos.curva) : null;
+    const detalleCurva = curva?.DETALLE_MODULO || datos.curva;
+    return {
+      ...item,
+      TIPO_PRODUCTO: esModulo ? 'MODULO' : 'PAR_SUELTO',
+      TIPO_PRODUCTO_DETALLE: esModulo ? 'MODULO' : datos.clasificacion === '1' ? 'PRIMERA' : 'SEGUNDA',
+      CODIGO_MODELO: modelo?.CODIGO_MODELO,
+      DETALLE_MODELO: modelo?.DETALLE_MODELO,
+      CODIGO_MARCA: marca?.CODIGO_MARCA,
+      DETALLE_MARCA: marca?.DETALLE_MARCA,
+      LICENCIA: modelo?.LICENCIA,
+      CODIGO_COLOR: datos.color,
+      DETALLE_COLOR: colorPorCodigo.get(datos.color)?.DETALLE_COLOR,
+      CODIGO_ANO: datos.ano,
+      CODIGO_TEMPORADA: datos.temporada,
+      DETALLE_TEMPORADA: temporadaPorCodigo.get(datos.temporada)?.DETALLE_TEMPORADA,
+      CODIGO_MODULO: esModulo ? datos.curva : null,
+      DETALLE_MODULO: esModulo ? detalleCurva : null,
+      CODIGO_TALLE: esSuelto ? datos.curva : null,
+      TALLE_MODULO: detalleCurva,
+    };
+  });
+}
+
 async function consultarProductos({ idEmpresa, acceso }) {
-  const datos = await repository.consultarProductos(idEmpresa);
+  const datos = await completarProductosHistoricos(idEmpresa, await repository.consultarProductos(idEmpresa));
   const permitidos = datos.filter(item => {
     const marcaPermitida = acceso.todasMarcas ||
       alcancePermiteValor(acceso.marcas || [], ['codigoMarca', 'detalleMarca', 'CODIGO_MARCA', 'DETALLE_MARCA'], item.CODIGO_MARCA) ||

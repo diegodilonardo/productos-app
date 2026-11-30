@@ -1,4 +1,6 @@
 const express = require("express");
+const archiver = require('archiver');
+const desactivacion = require('../services/desactivacionProductos.service');
 
 const router =
   express.Router();
@@ -8,7 +10,8 @@ const maestrosService =
 
 const {
   requerirAutenticacion,
-  requerirEmpresa
+  requerirEmpresa,
+  requerirEscrituraEmpresa
 } =
   require("../middlewares/auth.middleware");
 
@@ -211,6 +214,30 @@ router.get(
     maestrosService.consultarProductos
   )
 );
+
+router.post('/consulta/productos/desactivacion/vista', requerirEmpresa, requerirEscrituraEmpresa, async (req, res) => {
+  try {
+    const contexto = { idEmpresa: req.idEmpresa, acceso: req.accesoEmpresa };
+    const { vista } = await desactivacion.prepararDesactivacion(contexto, req.body?.codigoAlfa);
+    res.json({ ok: true, vista });
+  } catch (error) { responderError(res, error); }
+});
+
+router.post('/consulta/productos/desactivacion/archivos', requerirEmpresa, requerirEscrituraEmpresa, async (req, res) => {
+  try {
+    const contexto = { idEmpresa: req.idEmpresa, acceso: req.accesoEmpresa };
+    const archivos = await desactivacion.generarDesactivacion(contexto, req.body?.codigoAlfa, req.body?.sueltos);
+    res.attachment('desactivacion-productos.zip');
+    const zip = archiver('zip');
+    zip.on('error', error => res.destroy(error));
+    zip.pipe(res);
+    for (const archivo of archivos) zip.append(archivo.contenido, { name: archivo.nombre });
+    await zip.finalize();
+  } catch (error) {
+    if (res.headersSent) return res.destroy(error);
+    responderError(res, error);
+  }
+});
 
 router.get('/consulta/productos/exportar', requerirEmpresa, async (req, res) => {
   try {

@@ -246,12 +246,96 @@ function renderConsultaMaestros() {
   }
   $('encabezadoConsultaMaestros').innerHTML = encabezado;
   $('tablaConsultaMaestros').innerHTML = cuerpo || `<tr><td colspan="6" class="text-center py-5 text-secondary">No hay resultados.</td></tr>`;
+  if (tipo === 'PRODUCTOS' && puedeActualizarMaestros) {
+    const encabezadoProductos = $('encabezadoConsultaMaestros').rows[0];
+    const acciones = document.createElement('th');
+    acciones.textContent = 'Acciones';
+    encabezadoProductos.append(acciones);
+    [...$('tablaConsultaMaestros').rows].forEach((fila, indice) => {
+      const producto = pagina[indice];
+      if (!producto) return;
+      const celda = fila.insertCell();
+      if (producto.ESTADO_PRODUCTO === 'INHABILITADO' || !producto.CODIGO_ERP ||
+          !['MODULO', 'PAR_SUELTO', 'PRIMERA', 'SEGUNDA'].includes(producto.TIPO_PRODUCTO)) return;
+      const boton = document.createElement('button');
+      boton.type = 'button';
+      boton.className = 'btn btn-sm btn-outline-danger';
+      boton.textContent = 'Preparar baja';
+      boton.addEventListener('click', () => abrirDesactivacionProducto(producto.CODIGO_ALFA, boton));
+      celda.append(boton);
+    });
+  }
   $('resumenConsultaMaestros').textContent = `${filas.length} registro(s) encontrados`;
   $('rangoConsultaMaestros').textContent = filas.length ? `Mostrando ${inicio + 1}–${Math.min(inicio + filasPorPaginaConsulta, filas.length)} de ${filas.length}` : 'Sin resultados';
   $('paginaConsultaMaestros').textContent = `Página ${paginaConsultaMaestros} de ${paginas}`;
   $('btnAnteriorConsultaMaestros').disabled = paginaConsultaMaestros <= 1;
   $('btnSiguienteConsultaMaestros').disabled = paginaConsultaMaestros >= paginas;
 }
+async function abrirDesactivacionProducto(codigoAlfa, boton) {
+  const empresa = empresaValida();
+  const ruta = '/api/maestros/consulta/productos/desactivacion';
+  const dialogo = $('dialogoDesactivacionProducto');
+  const descargar = $('btnDescargarDesactivacionProducto');
+  const aviso = $('avisoDesactivacionProducto');
+  const lista = $('sueltosDesactivacionProducto');
+  const cantidadCurvas = producto => producto.curvasActivas > 0
+    ? ` · En ${producto.curvasActivas} curva(s) activa(s)${producto.curvasVisibles.length ? ` (${producto.curvasVisibles.join(', ')})` : ''}`
+    : '';
+  boton.disabled = true;
+  try {
+    const { vista } = await api(`${ruta}/vista`, { method: 'POST', body: JSON.stringify({ codigoAlfa }) });
+    if (empresa !== empresaValida() || dialogo.open) return;
+    $('principalDesactivacionProducto').textContent =
+      `${vista.principal.detalle} · ${codigoAlfa}${cantidadCurvas(vista.principal)}`;
+    $('alcanceDesactivacionProducto').textContent = vista.fueraDeAlcance
+      ? `${vista.fueraDeAlcance} suelto(s) fuera de tu alcance se conservarán.`
+      : '';
+    lista.replaceChildren();
+    lista.hidden = !vista.sueltos.length;
+    $('instruccionesDesactivacionProducto').hidden = !vista.sueltos.length;
+    for (const producto of vista.sueltos) {
+      const opcion = document.createElement('label');
+      opcion.className = 'd-block py-1';
+      const incluir = document.createElement('input');
+      incluir.type = 'checkbox';
+      incluir.className = 'form-check-input me-2';
+      incluir.value = producto.codigoAlfa;
+      opcion.append(incluir, `${producto.codigoAlfa} · ${producto.tipo}${cantidadCurvas(producto)}`);
+      lista.append(opcion);
+    }
+    aviso.textContent = '';
+    descargar.disabled = false;
+    descargar.onclick = async () => {
+      descargar.disabled = true;
+      try {
+        if (empresa !== empresaValida()) throw new Error('Cambió la empresa activa. Volvé a abrir la baja.');
+        const sueltos = [...lista.querySelectorAll('input:checked')].map(input => input.value);
+        const respuesta = await fetch(`${ruta}/archivos`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-id-empresa': String(empresa) },
+          body: JSON.stringify({ codigoAlfa, sueltos }),
+        });
+        if (!respuesta.ok) throw new Error((await respuesta.json()).mensaje);
+        const enlace = document.createElement('a');
+        enlace.href = URL.createObjectURL(await respuesta.blob());
+        enlace.download = 'desactivacion-productos.zip';
+        enlace.click();
+        setTimeout(() => URL.revokeObjectURL(enlace.href), 60_000);
+        aviso.textContent = 'Archivos generados para revisar.';
+      } catch (error) {
+        aviso.textContent = error.message;
+      } finally {
+        descargar.disabled = false;
+      }
+    };
+    dialogo.showModal();
+  } catch (error) {
+    alerta(error.message, 'danger');
+  } finally {
+    boton.disabled = false;
+  }
+}
+
 async function cargarConsultaMaestros() {
   const tipo = $('tipoConsultaMaestros').value;
   $('estadoConsultaModulos').classList.toggle('d-none', tipo !== 'MODULOS');

@@ -448,6 +448,8 @@ async function consultarProductos(idEmpresa) {
       D.DETALLE_MODELO,
       D.CODIGO_COLOR,
       D.DETALLE_COLOR,
+      D.CODIGO_MODULO,
+      D.CODIGO_TALLE,
       COALESCE(NULLIF(D.DETALLE_MODULO, ''), NULLIF(D.DETALLE_TALLE, '')) AS TALLE_MODULO,
       D.LICENCIA,
       A.CODIGO_MARCA,
@@ -458,6 +460,7 @@ async function consultarProductos(idEmpresa) {
       A.CODIGO_ALTA,
       A.CODIGO_ANO,
       A.CODIGO_TEMPORADA,
+      A.DETALLE_TEMPORADA,
       A.ESTADO AS ESTADO_ALTA
     FROM dbo.PRODUCTOS P
     LEFT JOIN DETALLE_PRODUCTO D

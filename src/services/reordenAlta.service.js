@@ -1,5 +1,6 @@
 const fs = require('fs/promises');
 const path = require('path');
+const os = require('node:os');
 const XLSX = require('xlsx');
 const { getConnection, sql } = require('../config/database');
 const { descargarArchivos } = require('./ftp.service');
@@ -137,7 +138,7 @@ function datosCodigoAlfa(codigoAlfa) {
   };
 }
 
-async function obtenerRutaRelaciones(idEmpresa) {
+async function obtenerRutaRelaciones(idEmpresa, { sinFallback = false } = {}) {
   const pool = await getConnection();
   const resultado = await pool.request().input('ID_EMPRESA', sql.Int, idEmpresa).query(`
     SELECT TOP 1 FTP_RUTA_MAESTROS
@@ -145,12 +146,25 @@ async function obtenerRutaRelaciones(idEmpresa) {
     WHERE ID_EMPRESA = @ID_EMPRESA AND ACTIVA = 1;
   `);
   const configurada = texto(resultado.recordset[0]?.FTP_RUTA_MAESTROS);
+  if (sinFallback) {
+    if (!configurada) throw new Error('La empresa no tiene configurada la carpeta FTP de maestros.');
+    return configurada;
+  }
   return texto(process.env.REORDEN_RELACION_FTP_PATH) || configurada || '/PRODUCTOS/MAESTROS_MIDING';
 }
 
-async function cargarRelaciones(idEmpresa) {
+async function cargarRelaciones(idEmpresa, { sinFallback = false } = {}) {
+  const rutaFTP = await obtenerRutaRelaciones(idEmpresa, { sinFallback });
+  if (sinFallback) {
+    const carpetaTemporal = await fs.mkdtemp(path.join(os.tmpdir(), 'relaciones-maestro-'));
+    try {
+      await descargarArchivos(rutaFTP, [ARCHIVO_RELACIONES], carpetaTemporal);
+      return relacionesDesdeTexto(await fs.readFile(path.join(carpetaTemporal, ARCHIVO_RELACIONES), 'utf8'));
+    } finally {
+      await fs.rm(carpetaTemporal, { recursive: true, force: true });
+    }
+  }
   const carpeta = path.join(process.cwd(), 'tmp', 'reorden', String(idEmpresa));
-  const rutaFTP = await obtenerRutaRelaciones(idEmpresa);
   const cacheEmpresa = path.join(carpeta, ARCHIVO_RELACIONES);
   const cacheHistorica = path.join(process.cwd(), 'tmp', ARCHIVO_RELACIONES);
   try {

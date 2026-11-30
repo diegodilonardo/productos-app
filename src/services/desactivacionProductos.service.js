@@ -122,7 +122,7 @@ async function enviarDesactivacion(contexto, codigoAlfa, sueltos) {
             COD_CURVA: item.CODIGO_MODULO || item.CODIGO_TALLE,
             COD_ANO: item.CODIGO_ANO,
             DCOD_TEM: item.DETALLE_TEMPORADA,
-            COLOR: item.CODIGO_COLOR,
+            COLOR: item.DETALLE_COLOR,
         })),
     };
     const archivos = generarDbiDesactivacion(datosDbi);
@@ -154,14 +154,17 @@ async function vistaDesactivacion(contexto, codigoAlfa) {
     const { principal, vista, porCodigoPermitido } = await prepararDesactivacion(contexto, codigoAlfa, { consultarInactivo: true });
     const ruta = await resolverRuta(contexto, principal);
     const pendiente = ruta && await bajas.obtenerBaja(ruta, contexto.idEmpresa);
-    const confirmar = pendiente?.ENVIADO && pendiente.STOCK_APLICADO && puedeConfirmarBaja(contexto.acceso) &&
+    const gestionar = pendiente?.ENVIADO && puedeConfirmarBaja(contexto.acceso) &&
         JSON.parse(pendiente.PRODUCTOS).every(cod => porCodigoPermitido.has(cod));
+    const confirmar = gestionar && pendiente.STOCK_APLICADO;
     return {
         ...vista,
         productoInactivo: !activo(principal),
         bajaPendiente: Boolean(pendiente),
         stockAplicado: Boolean(pendiente?.STOCK_APLICADO),
         idParaConfirmar: confirmar ? pendiente.ID_ENVIO : null,
+        idParaReenviar: gestionar ? pendiente.ID_ENVIO : null,
+        cantidadParaReenviar: gestionar ? JSON.parse(pendiente.PRODUCTOS).length : 0,
         preciosParaConfirmar: confirmar ? JSON.parse(pendiente.PRODBASE) : [],
     };
 }
@@ -187,7 +190,50 @@ async function confirmarBaja(contexto, codigoAlfa, idEnvio) {
             throw Object.assign(new Error('Todavía hay archivos de baja en el FTP.'), { status: 409 });
         }
     }
-    await bajas.actualizarReserva(idEnvio, false);
+    if (!await bajas.liberarBajaConfirmada(idEnvio)) {
+        throw Object.assign(new Error('La baja pendiente cambió. Volvé a abrir la consulta.'), { status: 409 });
+    }
 }
 
-module.exports = { vistaDesactivacion, enviarDesactivacion, confirmarBaja };
+async function reenviarBaja(contexto, codigoAlfa, idEnvio) {
+    if (!puedeConfirmarBaja(contexto.acceso)) {
+        throw Object.assign(new Error('Solo un administrador puede reenviar una baja pendiente.'), { status: 403 });
+    }
+    const productos = await maestros.consultarProductos(contexto);
+    const permitidos = new Map(productos.map(item => [codigo(item.CODIGO_ALFA), item]));
+    const principal = permitidos.get(codigo(codigoAlfa));
+    const ruta = principal && await resolverRuta(contexto, principal);
+    const pendiente = ruta && await bajas.obtenerBaja(ruta, contexto.idEmpresa);
+    const conflicto = () => Object.assign(new Error('La baja pendiente cambió o hay un envío en curso. Volvé a abrir la consulta.'), { status: 409 });
+    if (!pendiente?.ENVIADO || pendiente.ID_ENVIO !== idEnvio) throw conflicto();
+
+    const seleccionados = JSON.parse(pendiente.PRODUCTOS).map(cod => permitidos.get(cod));
+    if (seleccionados.some(item => !item)) {
+        throw Object.assign(new Error('La baja incluye productos fuera de tu alcance.'), { status: 403 });
+    }
+    const preciosOriginales = JSON.parse(pendiente.PRODBASE);
+    if (preciosOriginales.length !== seleccionados.length) {
+        throw new Error('La baja pendiente no tiene una ficha de PRODBASE por producto.');
+    }
+    const precios = preciosOriginales.map((precio, indice) => ({
+        ...precio,
+        COLOR: seleccionados[indice].DETALLE_COLOR,
+    }));
+    const archivos = generarDbiDesactivacion({
+        productos: seleccionados.map(item => ({ CODIGO: item.CODIGO_ERP })),
+        precios,
+    });
+    const idNuevo = randomUUID();
+    if (!await bajas.reservarReenvio(idEnvio, idNuevo)) throw conflicto();
+    let enviados;
+    try {
+        enviados = await enviarDbiBaja(ruta, archivos);
+    } catch (error) {
+        await bajas.finalizarReenvio(idNuevo, error.envioBajaIncierto ? precios : null);
+        throw error;
+    }
+    await bajas.finalizarReenvio(idNuevo, precios);
+    return enviados;
+}
+
+module.exports = { vistaDesactivacion, enviarDesactivacion, confirmarBaja, reenviarBaja };

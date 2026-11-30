@@ -51,9 +51,43 @@ async function listarProductosConBajaPendiente(idEmpresa) {
             SELECT DISTINCT C.value AS CODIGO_ALFA
             FROM dbo.BAJAS_PRODUCTOS_PENDIENTES B
             CROSS APPLY OPENJSON(B.PRODUCTOS) C
-            WHERE B.ID_EMPRESA = @EMPRESA AND B.ENVIADO = 1;
+            WHERE B.ID_EMPRESA = @EMPRESA;
     `);
     return (recordset || []).map(fila => fila.CODIGO_ALFA);
 }
 
-module.exports = { reservarBaja, obtenerBaja, actualizarReserva, listarProductosConBajaPendiente };
+async function reservarReenvio(idAnterior, idNuevo) {
+    const pool = await getConnection();
+    const resultado = await pool.request()
+        .input('ANTERIOR', sql.UniqueIdentifier, idAnterior)
+        .input('NUEVO', sql.UniqueIdentifier, idNuevo)
+        .query(`
+            UPDATE dbo.BAJAS_PRODUCTOS_PENDIENTES SET ID_ENVIO = @NUEVO, ENVIADO = 0
+            WHERE ID_ENVIO = @ANTERIOR AND ENVIADO = 1;
+        `);
+    return resultado.rowsAffected[0] === 1;
+}
+
+async function finalizarReenvio(idEnvio, precios) {
+    const pool = await getConnection();
+    await pool.request()
+        .input('ENVIO', sql.UniqueIdentifier, idEnvio)
+        .input('PRECIOS', sql.NVarChar(sql.MAX), precios ? JSON.stringify(precios) : null)
+        .query(`
+            UPDATE dbo.BAJAS_PRODUCTOS_PENDIENTES
+            SET ENVIADO = 1, PRODBASE = COALESCE(@PRECIOS, PRODBASE)
+            WHERE ID_ENVIO = @ENVIO;
+        `);
+}
+
+async function liberarBajaConfirmada(idEnvio) {
+    const pool = await getConnection();
+    const resultado = await pool.request().input('ENVIO', sql.UniqueIdentifier, idEnvio)
+        .query('DELETE dbo.BAJAS_PRODUCTOS_PENDIENTES WHERE ID_ENVIO = @ENVIO AND ENVIADO = 1;');
+    return resultado.rowsAffected[0] === 1;
+}
+
+module.exports = {
+    reservarBaja, obtenerBaja, actualizarReserva, listarProductosConBajaPendiente,
+    reservarReenvio, finalizarReenvio, liberarBajaConfirmada,
+};

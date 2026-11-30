@@ -238,6 +238,14 @@ router.post('/consulta/productos/desactivacion/confirmar', requerirEmpresa, requ
   } catch (error) { responderError(res, error); }
 });
 
+router.post('/consulta/productos/desactivacion/reenviar', requerirEmpresa, requerirEscrituraEmpresa, async (req, res) => {
+  try {
+    const contexto = { idEmpresa: req.idEmpresa, acceso: req.accesoEmpresa };
+    const archivos = await desactivacion.reenviarBaja(contexto, req.body?.codigoAlfa, req.body?.idEnvio);
+    res.json({ ok: true, archivos });
+  } catch (error) { responderError(res, error); }
+});
+
 router.get('/consulta/productos/exportar', requerirEmpresa, async (req, res) => {
   try {
     const filas = await maestrosService.consultarProductos({

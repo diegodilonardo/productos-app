@@ -13,7 +13,7 @@ const camposProdbase = [
     { nombre: 'COD_CURVA', tipo: 'C', largo: 10 },
     { nombre: 'COD_ANO', tipo: 'C', largo: 2 },
     { nombre: 'DCOD_TEM', tipo: 'C', largo: 20 },
-    { nombre: 'COLOR', tipo: 'C', largo: 2 },
+    { nombre: 'COLOR', tipo: 'C', largo: 30 },
     { nombre: 'NO_ACTUALI', tipo: 'L', largo: 1 },
 ];
 

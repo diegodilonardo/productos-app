@@ -299,6 +299,7 @@ async function abrirDesactivacionProducto(codigoAlfa, boton) {
   const dialogo = $('dialogoDesactivacionProducto');
   const enviar = $('btnEnviarDesactivacionProducto');
   const confirmar = $('btnConfirmarBajaAplicada');
+  const reenviar = $('btnReenviarBajaPendiente');
   const aviso = $('avisoDesactivacionProducto');
   const lista = $('sueltosDesactivacionProducto');
   const advertencia = $('advertenciaSueltosDesactivacion');
@@ -354,6 +355,25 @@ async function abrirDesactivacionProducto(codigoAlfa, boton) {
     enviar.disabled = vista.productoInactivo || vista.bajaPendiente ||
       (!vista.relacionesDisponibles && vista.principal.tipo !== 'MODULO');
     confirmar.classList.toggle('d-none', !vista.idParaConfirmar);
+    reenviar.classList.toggle('d-none', !vista.idParaReenviar);
+    reenviar.disabled = false;
+    reenviar.onclick = async () => {
+      if (empresa !== empresaValida() || !vista.idParaReenviar) return;
+      if (!window.confirm(`¿Reenviar a Presea la misma baja de ${vista.cantidadParaReenviar} producto(s)?`)) return;
+      reenviar.disabled = true;
+      confirmar.disabled = true;
+      aviso.textContent = 'Reenviando los dos DBI a Presea…';
+      try {
+        const respuesta = await api(`${ruta}/reenviar`, {
+          method: 'POST',
+          body: JSON.stringify({ codigoAlfa, idEnvio: vista.idParaReenviar }),
+        });
+        dialogo.close();
+        alerta(`DBI reenviados: ${respuesta.archivos.join(' y ')}. Pendientes de procesamiento en Presea.`);
+      } catch (error) {
+        aviso.textContent = `${error.message} Volvé a abrir Consultar baja para actualizar el estado.`;
+      }
+    };
     confirmar.disabled = false;
     confirmar.onclick = async () => {
       if (empresa !== empresaValida() || !vista.idParaConfirmar) return;
@@ -362,12 +382,14 @@ async function abrirDesactivacionProducto(codigoAlfa, boton) {
       ).join('\n');
       if (!window.confirm(`¿Verificaste NO_ACTUALI en estos registros de PRODBASE?\nModelo / Curva / Año / Temporada / Color\n\n${claves}`)) return;
       confirmar.disabled = true;
+      reenviar.disabled = true;
       try {
         await api(`${ruta}/confirmar`, {
           method: 'POST',
           body: JSON.stringify({ codigoAlfa, idEnvio: vista.idParaConfirmar }),
         });
         confirmar.classList.add('d-none');
+        reenviar.classList.add('d-none');
         aviso.textContent = 'Baja confirmada. Ya podés preparar otro envío.';
         if (empresa === empresaValida() && $('tipoConsultaMaestros').value === 'PRODUCTOS') {
           await cargarConsultaMaestros();
@@ -375,6 +397,7 @@ async function abrirDesactivacionProducto(codigoAlfa, boton) {
       } catch (error) {
         aviso.textContent = error.message;
         confirmar.disabled = false;
+        reenviar.disabled = false;
       }
     };
     enviar.onclick = async () => {

@@ -39,3 +39,7 @@ node --check src/server.js
 - [Despliegue](docs/DESPLIEGUE.md)
 - [Decisiones](docs/DECISIONES.md)
 - [Pendientes](docs/PENDIENTES.md)
+
+## Backup SQL general
+
+Las tareas existentes de App Productos ahora respaldan las bases de la instancia: FULL a las 02:00 y DIFF a las 08:00, 14:00 y 20:00. Ver [instalación, inventario y restauración](docs/backup-general-sql.md). Revisar primero `scripts/backup-instancia-sql.ps1 -SoloInventario` en el servidor y ejecutar un FULL inicial. Los archivos de imágenes y configuración fuera de SQL se respaldan por separado.

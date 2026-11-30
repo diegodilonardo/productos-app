@@ -1,8 +1,8 @@
-param(
+﻿param(
     [ValidateSet('FULL', 'DIFF')]
     [string]$Tipo = 'FULL',
     [string]$Instancia = '.\SQLEXPRESS',
-    [string]$BaseDatos = 'PRODUCTOS_APP',
+    [string]$BaseDatos = '*',
     [string]$DirectorioBackup = 'C:\SQLBackups\PRODUCTOS_APP',
     [ValidateRange(1, 3650)]
     [int]$DiasRetencion = 14,
@@ -13,6 +13,14 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+
+# Las tareas existentes siguen llamando este archivo. Sin -BaseDatos ahora respaldan toda la instancia.
+if ($BaseDatos -eq '*') {
+    $raizGeneral = if ($PSBoundParameters.ContainsKey('DirectorioBackup')) { $DirectorioBackup } else { 'C:\SQLBackups' }
+    $ejecutable = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    & $ejecutable -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'backup-instancia-sql.ps1') -Tipo $Tipo -Instancia $Instancia -DirectorioBackup $raizGeneral -DirectorioCopiaExterna $DirectorioCopiaExterna -DiasRetencion $DiasRetencion -DiasRetencionExterna $DiasRetencionExterna
+    exit $LASTEXITCODE
+}
 
 if ($BaseDatos -notmatch '^[A-Za-z0-9_]+$') {
     throw 'El nombre de la base contiene caracteres no permitidos.'

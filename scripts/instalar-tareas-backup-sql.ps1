@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$RutaScriptBackup = 'C:\productos-app\scripts\backup-productos-app.ps1',
     [string]$Usuario = "$env:USERDOMAIN\$env:USERNAME"
 )
@@ -13,7 +13,7 @@ if (-not (Test-Path -LiteralPath $rutaCompleta -PathType Leaf)) {
 
 $credencial = Get-Credential `
     -UserName $Usuario `
-    -Message 'Ingrese la contraseña de la cuenta que ejecutará los backups de PRODUCTOS_APP.'
+    -Message 'Ingrese la contraseña de la cuenta que ejecutará los backups de todas las bases SQL de esta instancia.'
 
 if (-not $credencial) {
     throw 'No se ingresaron credenciales. No se modificaron las tareas programadas.'
@@ -27,7 +27,8 @@ $configuracion = New-ScheduledTaskSettingsSet `
     -StartWhenAvailable `
     -AllowStartIfOnBatteries `
     -DontStopIfGoingOnBatteries `
-    -ExecutionTimeLimit (New-TimeSpan -Hours 2)
+    -ExecutionTimeLimit (New-TimeSpan -Hours 6) `
+    -MultipleInstances IgnoreNew
 
 $tareas = @(
     @{ Nombre = 'Backup SQL FULL'; Tipo = 'FULL'; Hora = '02:00' },
@@ -48,7 +49,7 @@ foreach ($tarea in $tareas) {
     Register-ScheduledTask `
         -TaskPath '\ProductosApp\' `
         -TaskName $tarea.Nombre `
-        -Description "Backup $($tarea.Tipo) verificado de la base PRODUCTOS_APP." `
+        -Description "Backup $($tarea.Tipo) verificado de las bases de la instancia (sistema solo en FULL)." `
         -Action $accion `
         -Trigger $disparador `
         -Settings $configuracion `
@@ -67,4 +68,4 @@ Get-ScheduledTask -TaskPath '\ProductosApp\' |
     Select-Object TaskName, State
 
 Write-Host ''
-Write-Host 'Próximo paso: ejecutar manualmente una tarea diferencial y revisar el log.'
+Write-Host 'Próximo paso: ejecutar primero la tarea FULL y revisar el log general en C:\SQLBackups\logs.'

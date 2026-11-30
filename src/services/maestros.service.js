@@ -4,6 +4,7 @@ const XLSX = require('xlsx');
 const { datosCodigoAlfa } = require('./reordenAlta.service');
 const bajas = require('../repositories/desactivacionProductos.repository');
 const { obtenerEstadosProdbase, estadoProductoProdbase } = require('./prodbasePresea.service');
+const { conciliarBajasProductos } = require('./conciliacionBajasProductos.service');
 
 
 function codigoPermitido(lista, campo, codigo) {
@@ -780,10 +781,11 @@ async function consultarProductos({ idEmpresa, acceso, incluirBajas = false }) {
     return marcaPermitida && rubroPermitido && licenciaPermitida(acceso, item.LICENCIA);
   });
 
-  const [pendientes, confirmados, estadosProdbase] = incluirBajas ? await Promise.all([
+  const estadosProdbase = incluirBajas ? await obtenerEstadosProdbase(acceso) : null;
+  if (estadosProdbase) await conciliarBajasProductos(idEmpresa, datos, estadosProdbase);
+  const [pendientes, confirmados] = incluirBajas ? await Promise.all([
     bajas.listarProductosConBajaPendiente(idEmpresa),
     bajas.listarProductosConProdbaseConfirmado(idEmpresa),
-    obtenerEstadosProdbase(acceso),
   ]) : [[], []];
   const pendientesPorCodigo = new Set(pendientes);
   const prodbasePorCodigo = new Map(confirmados.map(fila => [fila.CODIGO_ALFA, fila.FECHA]));

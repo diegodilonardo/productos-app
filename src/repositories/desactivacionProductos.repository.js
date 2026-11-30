@@ -84,12 +84,33 @@ async function liberarBajaConfirmada(idEnvio) {
     const pool = await getConnection();
     const resultado = await pool.request().input('ENVIO', sql.UniqueIdentifier, idEnvio)
         .query(`
-            DELETE dbo.BAJAS_PRODUCTOS_PENDIENTES
+            DELETE B
             OUTPUT DELETED.ID_ENVIO, DELETED.ID_EMPRESA, DELETED.PRODUCTOS, DELETED.PRODBASE, SYSDATETIME()
             INTO dbo.BAJAS_PRODUCTOS_CONFIRMADAS (ID_ENVIO, ID_EMPRESA, PRODUCTOS, PRODBASE, FECHA_CONFIRMACION)
-            WHERE ID_ENVIO = @ENVIO AND ENVIADO = 1;
+            FROM dbo.BAJAS_PRODUCTOS_PENDIENTES B
+            WHERE B.ID_ENVIO = @ENVIO AND B.ENVIADO = 1
+              AND NOT EXISTS (
+                  SELECT 1 FROM OPENJSON(B.PRODUCTOS) C
+                  WHERE NOT EXISTS (
+                      SELECT 1 FROM dbo.PRODUCTOS P
+                      WHERE P.ID_EMPRESA = B.ID_EMPRESA AND P.CODIGO_ALFA = C.value
+                        AND LTRIM(RTRIM(P.C_ESTADIO)) = '9'
+                  )
+              );
         `);
     return resultado.rowsAffected[0] === 1;
+}
+
+async function listarEnviosParaConciliar(idEmpresa) {
+    const pool = await getConnection();
+    const { recordset } = await pool.request().input('EMPRESA', sql.Int, idEmpresa).query(`
+        IF OBJECT_ID('dbo.BAJAS_PRODUCTOS_PENDIENTES', 'U') IS NOT NULL
+           AND OBJECT_ID('dbo.BAJAS_PRODUCTOS_CONFIRMADAS', 'U') IS NOT NULL
+            SELECT ID_ENVIO, RUTA_FTP, PRODUCTOS, PRODBASE
+            FROM dbo.BAJAS_PRODUCTOS_PENDIENTES
+            WHERE ID_EMPRESA = @EMPRESA AND ENVIADO = 1;
+    `);
+    return recordset || [];
 }
 
 async function listarProductosConProdbaseConfirmado(idEmpresa) {
@@ -109,4 +130,5 @@ module.exports = {
     reservarBaja, obtenerBaja, actualizarReserva, listarProductosConBajaPendiente,
     reservarReenvio, finalizarReenvio, liberarBajaConfirmada,
     listarProductosConProdbaseConfirmado,
+    listarEnviosParaConciliar,
 };

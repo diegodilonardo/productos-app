@@ -69,12 +69,13 @@ async function hashArchivo(ruta) {
 }
 
 function carpetaOrganizada(alta, producto) {
+  const licencia = texto(producto.LICENCIA) || texto(producto.LICENCIA_ALTA);
   return path.join(
     carpetaImagenes(),
     segmentoCarpeta(alta.RAZON_SOCIAL || alta.CODIGO_EMPRESA, `EMPRESA_${alta.ID_EMPRESA}`),
     segmentoCarpeta(alta.DETALLE_MARCA || alta.CODIGO_MARCA, 'SIN_MARCA'),
     segmentoCarpeta(alta.DETALLE_RUBRO || alta.CODIGO_RUBRO, 'SIN_RUBRO'),
-    segmentoCarpeta(producto.LICENCIA || 'SIN_LICENCIA', 'SIN_LICENCIA')
+    segmentoCarpeta(licencia || 'SIN_LICENCIA', 'SIN_LICENCIA')
   );
 }
 

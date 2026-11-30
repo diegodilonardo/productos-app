@@ -287,7 +287,8 @@ async function abrirDesactivacionProducto(codigoAlfa, boton) {
   const descargar = $('btnDescargarDesactivacionProducto');
   const aviso = $('avisoDesactivacionProducto');
   const lista = $('sueltosDesactivacionProducto');
-    const cantidadCurvas = producto => producto.curvasActivas > 0
+  const advertencia = $('advertenciaSueltosDesactivacion');
+  const cantidadCurvas = producto => producto.curvasActivas > 0
     ? ` · En ${producto.curvasActivas} curva(s) activa(s)${producto.curvasVisibles.length ? ` (${producto.curvasVisibles.join(', ')})` : ''}`
     : '';
   boton.disabled = true;
@@ -312,6 +313,20 @@ async function abrirDesactivacionProducto(codigoAlfa, boton) {
       opcion.append(incluir, `${producto.codigoAlfa} · ${producto.tipo}${cantidadCurvas(producto)}`);
       lista.append(opcion);
     }
+    const seleccion = () => [...lista.querySelectorAll('input:checked')].map(input => input.value);
+    const actualizarAdvertencia = () => {
+      const marcados = new Set(seleccion());
+      const compartidos = vista.sueltos.filter(producto => marcados.has(producto.codigoAlfa) && producto.curvasActivas > 0);
+      if (vista.principal.tipo !== 'MODULO' && vista.principal.curvasActivas > 0) {
+        compartidos.push(vista.principal);
+      }
+      advertencia.classList.toggle('d-none', compartidos.length === 0);
+      advertencia.textContent = compartidos.length
+        ? `Estos sueltos también pertenecen a otras curvas activas. Su baja afectará a esas curvas: ${compartidos.map(producto => producto.codigoAlfa).join(', ')}.`
+        : '';
+    };
+    lista.onchange = actualizarAdvertencia;
+    actualizarAdvertencia();
     aviso.textContent = vista.relacionesDisponibles ? '' : vista.principal.tipo === 'MODULO'
       ? 'No se pudieron verificar los sueltos en TBL_RELACION.TXT. La descarga incluye solo el módulo.'
       : 'Para preparar la baja de este suelto, primero tienen que estar disponibles sus relaciones en TBL_RELACION.TXT.';
@@ -320,7 +335,7 @@ async function abrirDesactivacionProducto(codigoAlfa, boton) {
       descargar.disabled = true;
       try {
         if (empresa !== empresaValida()) throw new Error('Cambió la empresa activa. Volvé a abrir la baja.');
-        const sueltos = [...lista.querySelectorAll('input:checked')].map(input => input.value);
+        const sueltos = seleccion();
         const respuesta = await fetch(`${ruta}/archivos`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-id-empresa': String(empresa) },

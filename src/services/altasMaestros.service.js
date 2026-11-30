@@ -629,12 +629,17 @@ function esActualizacionNombre(registro) {
   catch { return false; }
 }
 
-async function editarNombreModelo({ idEmpresa, id, nombre, rubro, usuario, acceso }) {
+async function editarNombreModelo({ idEmpresa, id, nombre, rubro, cProveedor, usuario, acceso }) {
   const nuevo = normalizarNombre(nombre);
   if (!nuevo || nuevo.length > 50) throw Object.assign(new Error('Ingresá un nombre de hasta 50 caracteres para el DBI de Presea.'), { status: 400 });
   const registro = (await listar(idEmpresa, usuario, acceso)).find(r => Number(r.ID_ALTA_MAESTRO) === id && r.TIPO === 'MODELO');
   if (!registro) throw Object.assign(new Error('La solicitud no está disponible.'), { status: 404 });
   const nuevoRubro = normalizar(rubro ?? registro.RUBRO);
+  const proveedor = validarCodigoProveedor(cProveedor ?? registro.C_PROVEEDO);
+  const proveedores = await maestrosRepository.buscarProveedores({ idEmpresa });
+  if (!proveedores.some(p => normalizar(p.CODIGO) === proveedor)) {
+    throw Object.assign(new Error('Seleccioná un proveedor activo del maestro.'), { status: 400 });
+  }
   const rubrosPermitidos = await require('./maestros.service').obtenerRubros({ idEmpresa, acceso });
   if (!rubrosPermitidos.some(r => normalizar(r.DETALLE_RUBRO) === nuevoRubro)) {
     throw Object.assign(new Error('Seleccioná un rubro activo habilitado para tu usuario.'), { status: 403 });
@@ -648,7 +653,7 @@ async function editarNombreModelo({ idEmpresa, id, nombre, rubro, usuario, acces
   }
   enviosMaestrosEnCurso.add(empresa);
   try {
-    if (!await repository.editarNombreModelo(idEmpresa, id, nuevo, nuevoRubro, usuario)) {
+    if (!await repository.editarNombreModelo(idEmpresa, id, nuevo, nuevoRubro, proveedor, usuario)) {
       throw Object.assign(new Error('El modelo tiene productos asociados o su estado no admite cambios.'), { status: 409 });
     }
   } finally {

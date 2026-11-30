@@ -6,7 +6,7 @@
     </span>
     <div>
       <div class="seguimiento-kicker">CIRCUITO ERP</div>
-      <h1 class="h3 mb-1">Seguimiento ERP</h1>
+      <h1 class="h3 mb-1">Seguimiento</h1>
       <p class="text-secondary mb-0">Estado de las altas exportadas y su confirmación en Presea.</p>
     </div>
   </div>
@@ -17,7 +17,12 @@
 </section>
 
 <div id="alertaSeguimiento" class="alert d-none" role="alert"></div>
+<nav class="nav nav-pills gap-2 mb-3" aria-label="Vistas de seguimiento">
+  <button type="button" class="nav-link active" data-vista-seguimiento="erp" aria-controls="panelSeguimientoErp" aria-pressed="true">ERP</button>
+  <button type="button" class="nav-link" data-vista-seguimiento="ean" aria-controls="panelSeguimientoEan" aria-pressed="false">EAN / GS1</button>
+</nav>
 
+<div id="panelSeguimientoErp">
 <div class="row g-3 seguimiento-metrics">
   <div class="col-6 col-xl-3">
     <div class="card shadow-sm h-100 seguimiento-metric-card">
@@ -115,8 +120,9 @@
   </div>
   <div id="paginacionSeguimientoAltas" class="seguimiento-ean-pagination d-none" aria-label="Paginación de Altas exportadas"></div>
 </div>
+</div>
 
-<section class="seguimiento-ean-section" aria-labelledby="tituloSeguimientoEan">
+<section id="panelSeguimientoEan" class="seguimiento-ean-section d-none" aria-labelledby="tituloSeguimientoEan">
   <div class="seguimiento-ean-heading">
     <div>
       <div class="seguimiento-table-kicker">CÓDIGOS DE BARRAS</div>
@@ -149,14 +155,14 @@
   </div>
 
   <div class="row g-3 seguimiento-metrics seguimiento-ean-metrics">
-    <div class="col-6 col-xl-2"><div class="card shadow-sm h-100 seguimiento-metric-card"><div class="card-body"><span class="seguimiento-metric-icon seguimiento-tone-blue">#</span><div><div class="app-info-label">Productos evaluados</div><div id="eanTotal" class="seguimiento-metric-value">-</div><div class="seguimiento-metric-help">Total del circuito</div></div></div></div></div>
-    <div class="col-6 col-xl-2"><div class="card shadow-sm h-100 seguimiento-metric-card"><div class="card-body"><span class="seguimiento-metric-icon seguimiento-tone-amber">!</span><div><div class="app-info-label">Gestionar en GS1</div><div id="eanPendientesGs1" class="seguimiento-metric-value">-</div><div class="seguimiento-metric-help">Con código provisorio</div></div></div></div></div>
-    <div class="col-6 col-xl-2"><div class="card shadow-sm h-100 seguimiento-metric-card"><div class="card-body"><span class="seguimiento-metric-icon seguimiento-tone-blue">✓</span><div><div class="app-info-label">EAN asignados</div><div id="eanAsignados" class="seguimiento-metric-value">-</div><div class="seguimiento-metric-help">Pendientes de enviar</div></div></div></div></div>
-    <div class="col-6 col-xl-2"><div class="card shadow-sm h-100 seguimiento-metric-card"><div class="card-body"><span class="seguimiento-metric-icon seguimiento-tone-amber">⇧</span><div><div class="app-info-label">Pendientes ERP</div><div id="eanPendientesErp" class="seguimiento-metric-value">-</div><div class="seguimiento-metric-help">GTIN.DBI enviado</div></div></div></div></div>
-    <div class="col-6 col-xl-2"><div class="card shadow-sm h-100 seguimiento-metric-card"><div class="card-body"><span class="seguimiento-metric-icon seguimiento-tone-green">✓</span><div><div class="app-info-label">Confirmados ERP</div><div id="eanConfirmadosErp" class="seguimiento-metric-value">-</div><div class="seguimiento-metric-help">EAN conciliado</div></div></div></div></div>
-    <div class="col-6 col-xl-2"><div class="card shadow-sm h-100 seguimiento-metric-card"><div class="card-body"><span class="seguimiento-metric-icon seguimiento-tone-gray">—</span><div><div class="app-info-label">EAN no requerido</div><div id="eanNoRequeridos" class="seguimiento-metric-value">-</div><div class="seguimiento-metric-help">Fuera de gestión</div></div></div></div></div>
-    <div class="col-6 col-xl-2"><div class="card shadow-sm h-100 seguimiento-metric-card"><div class="card-body"><span class="seguimiento-metric-icon seguimiento-tone-red">×</span><div><div class="app-info-label">Sin EAN</div><div id="eanSinEan" class="seguimiento-metric-value">-</div><div class="seguimiento-metric-help">Requieren revisión</div></div></div></div></div>
-    <div class="col-6 col-xl-2"><div class="card shadow-sm h-100 seguimiento-metric-card"><div class="card-body"><span class="seguimiento-metric-icon seguimiento-tone-gray">⊘</span><div><div class="app-info-label">Inactivos en Presea</div><div id="eanInhabilitados" class="seguimiento-metric-value">-</div><div class="seguimiento-metric-help">Solo seguimiento histórico</div></div></div></div></div>
+    <div class="col-6 col-xl-2"><button type="button" data-filtro-tarjeta-ean="" aria-pressed="false" class="card shadow-sm h-100 w-100 text-start seguimiento-metric-card"><div class="card-body"><span class="seguimiento-metric-icon seguimiento-tone-blue">#</span><div><div class="app-info-label">Productos evaluados</div><div id="eanTotal" class="seguimiento-metric-value">-</div><div class="seguimiento-metric-help">Total del circuito</div></div></button></div></div>
+    <div class="col-6 col-xl-2"><button type="button" data-filtro-tarjeta-ean="PENDIENTE_GS1" aria-pressed="true" class="card shadow-sm h-100 w-100 text-start seguimiento-metric-card border-primary"><div class="card-body"><span class="seguimiento-metric-icon seguimiento-tone-amber">!</span><div><div class="app-info-label">Gestionar en GS1</div><div id="eanPendientesGs1" class="seguimiento-metric-value">-</div><div class="seguimiento-metric-help">Con código provisorio</div></div></button></div></div>
+    <div class="col-6 col-xl-2"><button type="button" data-filtro-tarjeta-ean="EAN_ASIGNADO" aria-pressed="false" class="card shadow-sm h-100 w-100 text-start seguimiento-metric-card"><div class="card-body"><span class="seguimiento-metric-icon seguimiento-tone-blue">✓</span><div><div class="app-info-label">EAN asignados</div><div id="eanAsignados" class="seguimiento-metric-value">-</div><div class="seguimiento-metric-help">Pendientes de enviar</div></div></button></div></div>
+    <div class="col-6 col-xl-2"><button type="button" data-filtro-tarjeta-ean="PENDIENTE_ERP" aria-pressed="false" class="card shadow-sm h-100 w-100 text-start seguimiento-metric-card"><div class="card-body"><span class="seguimiento-metric-icon seguimiento-tone-amber">⇧</span><div><div class="app-info-label">Pendientes ERP</div><div id="eanPendientesErp" class="seguimiento-metric-value">-</div><div class="seguimiento-metric-help">GTIN.DBI enviado</div></div></button></div></div>
+    <div class="col-6 col-xl-2"><button type="button" data-filtro-tarjeta-ean="CONFIRMADO_ERP" aria-pressed="false" class="card shadow-sm h-100 w-100 text-start seguimiento-metric-card"><div class="card-body"><span class="seguimiento-metric-icon seguimiento-tone-green">✓</span><div><div class="app-info-label">Confirmados ERP</div><div id="eanConfirmadosErp" class="seguimiento-metric-value">-</div><div class="seguimiento-metric-help">EAN conciliado</div></div></button></div></div>
+    <div class="col-6 col-xl-2"><button type="button" data-filtro-tarjeta-ean="NO_REQUERIDO" aria-pressed="false" class="card shadow-sm h-100 w-100 text-start seguimiento-metric-card"><div class="card-body"><span class="seguimiento-metric-icon seguimiento-tone-gray">—</span><div><div class="app-info-label">EAN no requerido</div><div id="eanNoRequeridos" class="seguimiento-metric-value">-</div><div class="seguimiento-metric-help">Fuera de gestión</div></div></button></div></div>
+    <div class="col-6 col-xl-2"><button type="button" data-filtro-tarjeta-ean="SIN_EAN" aria-pressed="false" class="card shadow-sm h-100 w-100 text-start seguimiento-metric-card"><div class="card-body"><span class="seguimiento-metric-icon seguimiento-tone-red">×</span><div><div class="app-info-label">Sin EAN</div><div id="eanSinEan" class="seguimiento-metric-value">-</div><div class="seguimiento-metric-help">Requieren revisión</div></div></button></div></div>
+    <div class="col-6 col-xl-2"><button type="button" data-filtro-tarjeta-ean="INHABILITADO_PRESEA" aria-pressed="false" class="card shadow-sm h-100 w-100 text-start seguimiento-metric-card"><div class="card-body"><span class="seguimiento-metric-icon seguimiento-tone-gray">⊘</span><div><div class="app-info-label">Inactivos en Presea</div><div id="eanInhabilitados" class="seguimiento-metric-value">-</div><div class="seguimiento-metric-help">Solo seguimiento histórico</div></div></button></div></div>
   </div>
 
   <div id="eanAvisoGs1" class="alert alert-warning d-none seguimiento-ean-alert" role="status"></div>
@@ -197,4 +203,4 @@
 
 </div>
 
-<script src="/js/seguimiento.js?v=28"></script>
+<script src="/js/seguimiento.js?v=29"></script>

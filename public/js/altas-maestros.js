@@ -444,7 +444,7 @@ function accionesNombreModelo(registro) {
   const id = Number(registro.ID_ALTA_MAESTRO);
   let actualizacion = false;
   try { actualizacion = JSON.parse(registro.DATOS_JSON || '{}').actualizarNombre === true; } catch {}
-  const editar = `<button class="btn btn-sm btn-outline-primary me-1" type="button" data-editar-nombre="${id}" data-nombre="${textoSeguro(registro.NOMBRE)}" data-rubro="${textoSeguro(registro.RUBRO)}">Editar modelo</button>`;
+  const editar = `<button class="btn btn-sm btn-outline-primary me-1" type="button" data-editar-nombre="${id}" data-nombre="${textoSeguro(registro.NOMBRE)}" data-rubro="${textoSeguro(registro.RUBRO)}" data-proveedor="${textoSeguro(registro.C_PROVEEDO)}">Editar modelo</button>`;
   const enviar = `<button class="btn btn-sm btn-primary me-1" type="button" data-enviar-nombre="${id}">Enviar cambio</button>`;
   return editar + (actualizacion && registro.ESTADO === 'PENDIENTE_ENVIO' ? enviar : '');
 }
@@ -456,6 +456,9 @@ function pedirCambiosModelo(boton) {
   const selector = form.elements.rubro;
   selector.replaceChildren(...[...$('rubroModelo').options].map(opcion => opcion.cloneNode(true)));
   selector.value = [...selector.options].find(o => o.value.trim().toUpperCase() === boton.dataset.rubro.trim().toUpperCase())?.value || '';
+  const proveedor = form.elements.cProveedor;
+  proveedor.replaceChildren(...[...$('proveedorModelo').options].map(opcion => opcion.cloneNode(true)));
+  proveedor.value = boton.dataset.proveedor;
   dialogo.returnValue = '';
   return new Promise(resolve => {
     dialogo.addEventListener('close', () => {
@@ -473,7 +476,7 @@ async function gestionarNombreModelo(evento) {
   const empresa = empresaValida();
   const cambios = editar ? await pedirCambiosModelo(boton) : null;
   if (empresa !== empresaValida()) return;
-  if (editar ? !cambios || (cambios.nombre.trim() === boton.dataset.nombre && cambios.rubro === boton.dataset.rubro) : !confirm('¿Enviar la actualización de este modelo a Presea?')) return;
+  if (editar ? !cambios || (cambios.nombre.trim() === boton.dataset.nombre && cambios.rubro === boton.dataset.rubro && cambios.cProveedor === boton.dataset.proveedor) : !confirm('¿Enviar la actualización de este modelo a Presea?')) return;
   boton.disabled = true;
   try {
     await api(`/api/altas-maestros/modelos/${id}/${editar ? 'nombre' : 'enviar-nombre'}`, {

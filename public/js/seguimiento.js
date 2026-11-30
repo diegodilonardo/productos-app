@@ -90,7 +90,25 @@ async function iniciarSeguimiento() {
     filtroEstado.addEventListener('change', cambiarFiltroSeguimientoAltas);
   }
 
-  document.getElementById('buscarSeguimientoEan')?.addEventListener('input', reiniciarPaginaSeguimientoEan);
+  document.querySelectorAll('[data-vista-seguimiento]').forEach(boton => {
+    boton.addEventListener('click', () => {
+      const esEan = boton.dataset.vistaSeguimiento === 'ean';
+      document.getElementById('panelSeguimientoErp').classList.toggle('d-none', esEan);
+      document.getElementById('panelSeguimientoEan').classList.toggle('d-none', !esEan);
+      document.querySelectorAll('[data-vista-seguimiento]').forEach(item => {
+        item.classList.toggle('active', item === boton);
+        item.setAttribute('aria-pressed', String(item === boton));
+      });
+    });
+  });
+  document.querySelectorAll('[data-filtro-tarjeta-ean]').forEach(boton => {
+    boton.addEventListener('click', () => {
+      const filtro = document.getElementById('filtroEstadoEan');
+      filtro.value = boton.dataset.filtroTarjetaEan;
+      cambiarFiltroAltaEan();
+    });
+  });
+  document.getElementById('buscarSeguimientoEan')?.addEventListener('input', cambiarFiltroAltaEan);
   for (const id of ['filtroMarcaEan', 'filtroEstadoEan', 'filtroTemporadaEan', 'filtroAnoEan', 'filtroRubroEan', 'filtroProveedorEan']) {
     document.getElementById(id)?.addEventListener('change', cambiarFiltroAltaEan);
   }
@@ -304,10 +322,12 @@ function pintarSeguimientoEan() {
       .filter(producto => !['INHABILITADO_PRESEA', 'INCONSISTENTE_ERP'].includes(producto.ESTADO_EAN))
       .map(producto => claveProductoEan(producto))
   ))];
-  setTexto('cantidadEanVisible', `${grupos.length} familias · ${cantidadProductos} productos · ${seleccionEan.size} seleccionados`);
+  const cantidadSeleccionados = clavesEanVisibles.filter(clave => seleccionEan.has(clave)).length;
+  setTexto('cantidadEanVisible', `${grupos.length} familias · ${cantidadProductos} productos · ${cantidadSeleccionados} seleccionados`);
   pintarPaginacionSeguimientoEan(paginas, cantidadProductos);
   if (!grupos.length) {
     tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-secondary">No hay productos para mostrar.</td></tr>';
+    actualizarSelectorTodosEan();
     return;
   }
   tbody.innerHTML = gruposPagina.map((grupo, indice) => {
@@ -421,9 +441,12 @@ function reiniciarPaginaSeguimientoEan() {
 }
 
 function cambiarFiltroAltaEan() {
-  seleccionEan.clear();
-  guardarSeleccionEan();
-  asociacionesUrlsGs1 = [];
+  const estado = document.getElementById('filtroEstadoEan').value;
+  document.querySelectorAll('[data-filtro-tarjeta-ean]').forEach(boton => {
+    const activa = boton.dataset.filtroTarjetaEan === estado;
+    boton.classList.toggle('border-primary', activa);
+    boton.setAttribute('aria-pressed', String(activa));
+  });
   reiniciarPaginaSeguimientoEan();
   actualizarBotonImagenesEan();
 }
@@ -602,7 +625,9 @@ function actualizarBotonImagenesEan(cargando = false) {
 
 function productosSeleccionadosEan(...estados) {
   const permitidos = new Set(estados.flat().filter(Boolean));
+  const visibles = new Set(clavesEanVisibles);
   return productosSeguimientoEan.filter(producto =>
+    visibles.has(claveProductoEan(producto)) &&
     seleccionEan.has(claveProductoEan(producto)) &&
     (!permitidos.size || permitidos.has(producto.ESTADO_EAN))
   );
@@ -610,8 +635,7 @@ function productosSeleccionadosEan(...estados) {
 
 function sincronizarAsociacionesRegistradas() {
   const actuales = new Map(asociacionesUrlsGs1.map(item => [item.claveProducto, item]));
-  asociacionesUrlsGs1 = productosSeguimientoEan
-    .filter(producto => seleccionEan.has(claveProductoEan(producto)) && producto.ESTADO_EAN === 'PENDIENTE_GS1')
+  asociacionesUrlsGs1 = productosSeleccionadosEan('PENDIENTE_GS1')
     .map(producto => {
       const claveProducto = `${producto.ID_ALTA}|${producto.COD_ALFA}`;
       return actuales.get(claveProducto) || (producto.URL_IMAGEN_GS1 ? {

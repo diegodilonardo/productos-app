@@ -191,6 +191,9 @@ test('la pantalla ofrece seguimiento EAN, filtros y descarga GS1', () => {
     'utf8'
   );
   assert.match(vista, /Seguimiento EAN \/ GS1/);
+  assert.match(vista, /data-vista-seguimiento="erp"/);
+  assert.match(vista, /data-vista-seguimiento="ean"/);
+  assert.match(vista, /data-filtro-tarjeta-ean="PENDIENTE_GS1"/);
   assert.match(vista, /id="buscarSeguimientoEan"/);
   assert.match(vista, /id="filtroEstadoEan"/);
   assert.match(vista, /value="PENDIENTE_GS1" selected>Gestionar en GS1/);
@@ -234,7 +237,8 @@ test('la pantalla ofrece seguimiento EAN, filtros y descarga GS1', () => {
   assert.match(frontend, /getElementById\('listadoProductosEan'\)\?\.scrollIntoView/);
   assert.match(frontend, /productosSeleccionadosEan\('PENDIENTE_GS1'\)/);
   assert.match(frontend, /claveMarcaEan/);
-  assert.match(frontend, /function cambiarFiltroAltaEan\(\)[\s\S]*?seleccionEan\.clear\(\)/);
+  assert.match(frontend, /filtro\.value = boton\.dataset\.filtroTarjetaEan/);
+  assert.match(frontend, /visibles\.has\(claveProductoEan\(producto\)\) &&/);
   assert.match(frontend, /\['filtroMarcaEan', 'filtroEstadoEan', 'filtroTemporadaEan', 'filtroAnoEan', 'filtroRubroEan', 'filtroProveedorEan'\][\s\S]*?addEventListener\('change', cambiarFiltroAltaEan\)/);
   assert.match(frontend, /claveProveedorEan/);
   assert.match(frontend, /Todos los proveedores/);
@@ -244,7 +248,7 @@ test('la pantalla ofrece seguimiento EAN, filtros y descarga GS1', () => {
   assert.match(frontend, /seguimiento\.ean\.seleccion\.\$\{idEmpresaSeguimiento\}/);
   assert.match(frontend, /guardarSeleccionEan\(\)/);
   assert.match(frontend, /checkbox\.indeterminate = seleccionadas > 0/);
-  assert.match(frontend, /seleccionEan\.size\} seleccionados/);
+  assert.match(frontend, /cantidadSeleccionados\} seleccionados/);
   assert.match(frontend, /clavesEanVisibles = \[\.\.\.new Set\(grupos\.flatMap/);
   assert.doesNotMatch(frontend, /clavesEanVisibles = \[\.\.\.new Set\(gruposPagina\.flatMap/);
   assert.match(frontend, /gruposSeguimientoEan\.flatMap\(grupo => \[grupo\.principal, \.\.\.\(grupo\.primeras \|\| \[\]\)\]\)/);

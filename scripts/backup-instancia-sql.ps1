@@ -26,9 +26,8 @@ function Registro([string]$Texto){$linea=(Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
 $script:RutaLog=$null;$conexion=$null;$codigo=0
 try{
  if(-not $SoloInventario){$raiz=Carpeta-Backup $DirectorioBackup;$logs=Carpeta-Backup (Join-Path $raiz 'logs');$script:RutaLog=Join-Path $logs ('instancia_'+(Get-Date -Format 'yyyyMMdd')+'.log')}
- $cs=New-Object Data.SqlClient.SqlConnectionStringBuilder
- $cs.DataSource=$Instancia;$cs.InitialCatalog='master';$cs.IntegratedSecurity=$true;$cs.TrustServerCertificate=$true;$cs.ConnectTimeout=15;$cs.ApplicationName='Backup general App Productos'
- $conexion=New-Object Data.SqlClient.SqlConnection($cs.ConnectionString);$conexion.Open()
+ $cadena=Cadena-ConexionBackup $Instancia
+ $conexion=New-Object Data.SqlClient.SqlConnection($cadena);$conexion.Open()
  $servidor=Consulta-Sql "SELECT CONVERT(nvarchar(128),SERVERPROPERTY('ServerName')) Nombre,CONVERT(nvarchar(128),SERVERPROPERTY('MachineName')) Equipo,IS_SRVROLEMEMBER('sysadmin') Administrador"
  if($servidor.Rows[0].Administrador -ne 1){throw 'La cuenta Windows de la tarea debe tener acceso sysadmin a SQL para enumerar y respaldar todas las bases, incluidas las del sistema.'}
  $bases=Consulta-Sql "SELECT database_id Id,name Nombre,state_desc Estado,source_database_id SnapshotDe,recovery_model_desc Recuperacion FROM sys.databases WHERE name<>N'tempdb' ORDER BY CASE WHEN database_id>4 THEN 0 ELSE 1 END,database_id"

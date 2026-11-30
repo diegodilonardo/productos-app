@@ -1,6 +1,15 @@
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot '..\scripts\backup-instancia.funciones.ps1')
 function Afirmar([bool]$Condicion,[string]$Mensaje){if(-not $Condicion){throw $Mensaje}}
+$cadena=Cadena-ConexionBackup '.\SQLEXPRESS'
+$conexionPrueba=New-Object Data.SqlClient.SqlConnection($cadena)
+try{
+ Afirmar ($conexionPrueba.DataSource -eq '.\SQLEXPRESS') 'La cadena debe aceptar la instancia sin interpretar DataSource como keyword'
+ Afirmar ($conexionPrueba.Database -eq 'master') 'La conexion de inventario debe usar master'
+ $verificar=New-Object Data.SqlClient.SqlConnectionStringBuilder($cadena)
+ Afirmar ($verificar.get_IntegratedSecurity()) 'Mantener autenticacion Windows'
+ Afirmar ($verificar.get_TrustServerCertificate()) 'Mantener configuracion de certificado local'
+}finally{$conexionPrueba.Dispose()}
 Afirmar ((Tipo-BackupBase 'FULL' 1 $false) -eq 'FULL') 'master debe tener FULL'
 Afirmar ((Tipo-BackupBase 'DIFF' 1 $true) -eq 'OMITIR') 'master no admite DIFF en este plan'
 Afirmar ((Tipo-BackupBase 'FULL' 2 $false) -eq 'OMITIR') 'tempdb debe excluirse'

@@ -1,4 +1,15 @@
-﻿function Nombre-CarpetaBase([string]$Nombre) {
+﻿function Cadena-ConexionBackup([string]$Instancia) {
+ $cs=New-Object Data.SqlClient.SqlConnectionStringBuilder
+ # PowerShell adapta este objeto como diccionario: usar las claves SQL reales.
+ $cs['Data Source']=$Instancia
+ $cs['Initial Catalog']='master'
+ $cs['Integrated Security']=$true
+ $cs['TrustServerCertificate']=$true
+ $cs['Connect Timeout']=15
+ $cs['Application Name']='Backup general App Productos'
+ return $cs.get_ConnectionString()
+}
+function Nombre-CarpetaBase([string]$Nombre) {
  if($Nombre -match '^[A-Za-z0-9_-]{1,100}$' -and $Nombre -notmatch '^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$'){return $Nombre}
  $sha=[Security.Cryptography.SHA256]::Create()
  try{return 'base_'+([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($Nombre)))).Replace('-','').Substring(0,24)}finally{$sha.Dispose()}

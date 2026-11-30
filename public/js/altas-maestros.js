@@ -259,8 +259,9 @@ function renderConsultaMaestros() {
       const producto = pagina[indice];
       if (!producto) return;
       const stockInactivo = producto.ESTADO_PRODUCTO === 'INHABILITADO';
-      const prodbaseConfirmado = Boolean(producto.PRODBASE_BAJA_CONFIRMADA);
-      if (!stockInactivo && !prodbaseConfirmado && !producto.BAJA_PENDIENTE) return;
+      const estadoProdbase = producto.PRODBASE_INHABILITADO;
+      const prodbaseConfirmado = estadoProdbase == null && Boolean(producto.PRODBASE_BAJA_CONFIRMADA);
+      if (!stockInactivo && estadoProdbase !== true && !prodbaseConfirmado && !producto.BAJA_PENDIENTE) return;
       const disponibilidad = fila.cells[4];
       disponibilidad.querySelector('.badge').textContent = stockInactivo ? 'STOCK inhabilitado' : 'STOCK habilitado';
       const agregarEstado = (mensaje, estilo) => {
@@ -272,7 +273,10 @@ function renderConsultaMaestros() {
         estado.append(insignia);
         disponibilidad.append(estado);
       };
-      if (prodbaseConfirmado) {
+      if (estadoProdbase != null) {
+        agregarEstado(estadoProdbase ? 'PRODBASE inhabilitado' : 'PRODBASE habilitado', estadoProdbase ? 'danger' : 'success');
+        if (estadoProdbase !== stockInactivo) agregarEstado('Revisar diferencia entre tablas', 'warning');
+      } else if (prodbaseConfirmado) {
         agregarEstado('PRODBASE baja confirmada', 'secondary');
         if (!stockInactivo) agregarEstado('Revisar diferencia con STOCK', 'warning');
       } else {
@@ -363,7 +367,9 @@ async function abrirDesactivacionProducto(codigoAlfa, boton) {
     if (vista.productoInactivo) {
       aviso.textContent = vista.prodbaseConfirmado
         ? 'STOCK inhabilitado y baja de PRODBASE confirmada.'
-        : 'STOCK inhabilitado. PRODBASE todavía está sin verificar. Si falta aplicar la baja en PRODBASE, podés enviar solo ese DBI.';
+        : vista.estadoProdbase === false
+          ? 'STOCK inhabilitado. PRODBASE sigue habilitado. Podés enviar solo ese DBI.'
+          : 'STOCK inhabilitado. PRODBASE todavía está sin verificar. Si falta aplicar la baja en PRODBASE, podés enviar solo ese DBI.';
     }
     if (vista.bajaPendiente) {
       aviso.textContent = vista.stockAplicado

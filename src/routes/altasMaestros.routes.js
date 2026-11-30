@@ -3,6 +3,7 @@ const service = require('../services/altasMaestros.service');
 const { getConnection, sql } = require('../config/database');
 const { ejecutarMaestrosEmpresaAhora } = require('../jobs/importarMaestros.job');
 const { ejecutarProductosErpProgramado } = require('../jobs/productosErpSync.scheduler');
+const { invalidarProdbaseVicbor } = require('../services/prodbasePresea.service');
 const { requerirAutenticacion, requerirEmpresa, requerirEscrituraEmpresa, requerirAdminUsuarios } = require('../middlewares/auth.middleware');
 const router = express.Router();
 
@@ -183,6 +184,7 @@ router.post('/sincronizar', requerirEscrituraEmpresa, async (req, res) => {
             : 'No se pudo completar la actualización del maestro de productos de Presea.'
         });
       }
+      if (String(registro.CODIGO_EMPRESA).trim() === '0') invalidarProdbaseVicbor();
       return res.json({
         ok: true,
         duracionMs: resultado.ms,

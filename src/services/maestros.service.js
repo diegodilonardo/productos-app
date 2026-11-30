@@ -3,6 +3,7 @@ const repository =
 const XLSX = require('xlsx');
 const { datosCodigoAlfa } = require('./reordenAlta.service');
 const bajas = require('../repositories/desactivacionProductos.repository');
+const { obtenerEstadosProdbase, estadoProductoProdbase } = require('./prodbasePresea.service');
 
 
 function codigoPermitido(lista, campo, codigo) {
@@ -779,9 +780,10 @@ async function consultarProductos({ idEmpresa, acceso, incluirBajas = false }) {
     return marcaPermitida && rubroPermitido && licenciaPermitida(acceso, item.LICENCIA);
   });
 
-  const [pendientes, confirmados] = incluirBajas ? await Promise.all([
+  const [pendientes, confirmados, estadosProdbase] = incluirBajas ? await Promise.all([
     bajas.listarProductosConBajaPendiente(idEmpresa),
     bajas.listarProductosConProdbaseConfirmado(idEmpresa),
+    obtenerEstadosProdbase(acceso),
   ]) : [[], []];
   const pendientesPorCodigo = new Set(pendientes);
   const prodbasePorCodigo = new Map(confirmados.map(fila => [fila.CODIGO_ALFA, fila.FECHA]));
@@ -791,6 +793,7 @@ async function consultarProductos({ idEmpresa, acceso, incluirBajas = false }) {
     const item = incluirBajas ? {
       ...producto,
       BAJA_PENDIENTE: bajaPendiente,
+      PRODBASE_INHABILITADO: estadoProductoProdbase(estadosProdbase, producto),
       PRODBASE_BAJA_CONFIRMADA: bajaPendiente ? null : prodbasePorCodigo.get(codigoAlfa) || null,
     } : producto;
     const tieneImagen = item.ID_ALTA && item.CODIGO_ANO && item.CODIGO_TEMPORADA && item.CODIGO_MODELO && item.CODIGO_COLOR;

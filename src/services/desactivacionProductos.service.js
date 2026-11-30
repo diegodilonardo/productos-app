@@ -6,6 +6,7 @@ const { obtenerConfiguracionExportacion } = require('../repositories/exportacion
 const { enviarDbiBaja, existeArchivo } = require('./ftp.service');
 const bajas = require('../repositories/desactivacionProductos.repository');
 const { randomUUID } = require('node:crypto');
+const { obtenerEstadosProdbase, estadoProductoProdbase } = require('./prodbasePresea.service');
 
 const codigo = valor => String(valor ?? '').trim().toUpperCase();
 const activo = producto => producto && codigo(producto.C_ESTADIO) !== '9';
@@ -113,8 +114,7 @@ async function enviarDesactivacion(contexto, codigoAlfa, sueltos, { soloProdbase
         throw new Error('Para preparar la baja de un suelto se necesita verificar sus curvas en TBL_RELACION.TXT.');
     }
     if (stockInactivo) {
-        const confirmados = await bajas.listarProductosConProdbaseConfirmado(contexto.idEmpresa);
-        if (confirmados.some(item => item.CODIGO_ALFA === codigo(principal.CODIGO_ALFA))) {
+        if (await consultarEstadoProdbase(contexto, principal)) {
             throw Object.assign(new Error('STOCK está inhabilitado y la baja de PRODBASE ya está confirmada.'), { status: 409 });
         }
     }
@@ -163,14 +163,20 @@ async function enviarDesactivacion(contexto, codigoAlfa, sueltos, { soloProdbase
     return enviados;
 }
 
+async function consultarEstadoProdbase(contexto, producto) {
+    const estado = estadoProductoProdbase(await obtenerEstadosProdbase(contexto.acceso), producto);
+    if (estado !== null) return estado;
+    const confirmados = await bajas.listarProductosConProdbaseConfirmado(contexto.idEmpresa);
+    return confirmados.some(item => item.CODIGO_ALFA === codigo(producto.CODIGO_ALFA)) ? true : null;
+}
+
 async function vistaDesactivacion(contexto, codigoAlfa) {
     const { principal, vista, porCodigoPermitido } = await prepararDesactivacion(contexto, codigoAlfa, { consultarInactivo: true });
     const ruta = await resolverRuta(contexto, principal);
     const pendiente = ruta && await bajas.obtenerBaja(ruta, contexto.idEmpresa);
     const productoInactivo = !activo(principal);
-    const prodbaseConfirmado = productoInactivo && !pendiente &&
-        (await bajas.listarProductosConProdbaseConfirmado(contexto.idEmpresa))
-            .some(item => item.CODIGO_ALFA === codigo(principal.CODIGO_ALFA));
+    const estadoProdbase = productoInactivo && !pendiente ? await consultarEstadoProdbase(contexto, principal) : null;
+    const prodbaseConfirmado = estadoProdbase === true;
     const gestionar = pendiente?.ENVIADO && puedeConfirmarBaja(contexto.acceso) &&
         JSON.parse(pendiente.PRODUCTOS).every(cod => porCodigoPermitido.has(cod));
     const confirmar = gestionar && pendiente.STOCK_APLICADO;
@@ -178,6 +184,7 @@ async function vistaDesactivacion(contexto, codigoAlfa) {
         ...vista,
         productoInactivo,
         prodbaseConfirmado,
+        estadoProdbase,
         puedeEnviarProdbase: Boolean(ruta && productoInactivo && !pendiente && !prodbaseConfirmado),
         bajaPendiente: Boolean(pendiente),
         stockAplicado: Boolean(pendiente?.STOCK_APLICADO),

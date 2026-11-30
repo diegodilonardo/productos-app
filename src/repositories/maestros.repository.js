@@ -452,6 +452,7 @@ async function consultarProductos(idEmpresa) {
       D.CODIGO_COLOR,
       D.DETALLE_COLOR,
       D.CODIGO_MODULO,
+      D.DETALLE_MODULO,
       D.CODIGO_TALLE,
       COALESCE(NULLIF(D.DETALLE_MODULO, ''), NULLIF(D.DETALLE_TALLE, '')) AS TALLE_MODULO,
       D.LICENCIA,

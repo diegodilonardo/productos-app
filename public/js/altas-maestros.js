@@ -180,6 +180,11 @@ function filasConsultaFiltradas() {
   const licencia = $('filtroLicenciaModelos').value;
   const tipoProducto = $('filtroTipoProductos').value;
   const estadoProducto = $('filtroEstadoProductos').value;
+  const filtrosProducto = tipo === 'PRODUCTOS' ? [
+    ['filtroCurvaProductos', 'CODIGO_MODULO', 'DETALLE_MODULO'],
+    ['filtroColorProductos', 'CODIGO_COLOR', 'DETALLE_COLOR'],
+    ['filtroCodAlfaProductos', 'CODIGO_ALFA'],
+  ].map(([id, ...campos]) => [$(id).value.trim().toUpperCase(), campos]) : [];
   return consultaMaestros.filter(item => {
     if (texto && !Object.values(item).some(valor => String(valor ?? '').toUpperCase().includes(texto))) return false;
     if (tipo === 'MODELOS' || tipo === 'PRODUCTOS') {
@@ -190,6 +195,9 @@ function filasConsultaFiltradas() {
     }
     if (tipo === 'PRODUCTOS' && tipoProducto !== 'TODOS' && String(item.TIPO_PRODUCTO || '').trim().toUpperCase() !== tipoProducto) return false;
     if (tipo === 'PRODUCTOS' && estadoProducto !== 'TODOS' && String(item.ESTADO_PRODUCTO || 'HABILITADO').trim().toUpperCase() !== estadoProducto) return false;
+    if (!filtrosProducto.every(([busqueda, campos]) =>
+      !busqueda || campos.some(campo => String(item[campo] ?? '').toUpperCase().includes(busqueda))
+    )) return false;
     if (tipo === 'MODULOS' && estado !== 'TODOS') {
       const consistente = Boolean(Number(item.ES_CONSISTENTE));
       if (estado === 'CONSISTENTES' && !consistente) return false;
@@ -342,6 +350,7 @@ async function cargarConsultaMaestros() {
   $('estadoConsultaModulos').classList.toggle('d-none', tipo !== 'MODULOS');
   $('filtroTipoProductos').classList.toggle('d-none', tipo !== 'PRODUCTOS');
   $('filtroEstadoProductos').classList.toggle('d-none', tipo !== 'PRODUCTOS');
+  $('filtrosDetalleProductos').classList.toggle('d-none', tipo !== 'PRODUCTOS');
   $('filtrosModelosConsulta').classList.toggle('d-none', !['MODELOS', 'PRODUCTOS'].includes(tipo));
   $('tablaConsultaMaestros').innerHTML = '<tr><td colspan="6" class="text-center py-5 text-secondary">Cargando...</td></tr>';
   try {
@@ -858,6 +867,10 @@ async function iniciar() {
   $('verificarDestino').addEventListener('click', e => operarDestino(e, true));
   $('tipoConsultaMaestros').addEventListener('change', cargarConsultaMaestros);
   $('buscarConsultaMaestros').addEventListener('input', () => { paginaConsultaMaestros = 1; renderConsultaMaestros(); });
+  $('filtrosDetalleProductos').addEventListener('input', () => {
+    paginaConsultaMaestros = 1;
+    renderConsultaMaestros();
+  });
   $('estadoConsultaModulos').addEventListener('change', () => { paginaConsultaMaestros = 1; renderConsultaMaestros(); });
   $('filtroTipoProductos').addEventListener('change', () => { paginaConsultaMaestros = 1; renderConsultaMaestros(); });
   $('filtroEstadoProductos').addEventListener('change', () => { paginaConsultaMaestros = 1; renderConsultaMaestros(); });

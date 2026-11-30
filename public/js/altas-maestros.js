@@ -255,8 +255,9 @@ function renderConsultaMaestros() {
       const producto = pagina[indice];
       if (!producto) return;
       const celda = fila.insertCell();
+      const tipoProducto = String(producto.TIPO_PRODUCTO || '').trim().toUpperCase();
       if (producto.ESTADO_PRODUCTO === 'INHABILITADO' || !producto.CODIGO_ERP ||
-          !['MODULO', 'PAR_SUELTO', 'PRIMERA', 'SEGUNDA'].includes(producto.TIPO_PRODUCTO)) return;
+          !['MODULO', 'PAR_SUELTO', 'PRIMERA', 'SEGUNDA'].includes(tipoProducto)) return;
       const boton = document.createElement('button');
       boton.type = 'button';
       boton.className = 'btn btn-sm btn-outline-danger';
@@ -375,6 +376,9 @@ async function aplicarPermisosPantallaMaestros() {
     $('btnActualizarMaestros')?.classList.toggle('d-none', !puedeActualizarMaestros);
     $('formReglaEan')?.classList.toggle('d-none', !puedeAdministrarEan);
     $('tabAltasMaestros').classList.toggle('d-none', !puedeEscribir);
+    if (consultaMaestros.length && !$('panelConsultaMaestros').classList.contains('d-none')) {
+      renderConsultaMaestros();
+    }
     if (!puedeEscribir) cambiarPanelMaestros('consulta');
   } catch (_) {}
 }

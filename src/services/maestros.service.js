@@ -704,12 +704,13 @@ async function consultarModelos({ idEmpresa, acceso }) {
 
 async function completarProductosHistoricos(idEmpresa, productos) {
   if (productos.every(item => item.ID_ALTA)) return productos;
-  const [modelos, marcas, temporadas, colores, curvas] = await Promise.all([
+  const [modelos, marcas, temporadas, colores, curvas, rubros] = await Promise.all([
     repository.buscarModelos({ idEmpresa, sinLimite: true }),
     simple(idEmpresa, 'MAESTRO_MARCAS', ['CODIGO_MARCA', 'DETALLE_MARCA'], 'CODIGO_MARCA'),
     obtenerTemporadas({ idEmpresa }),
     simple(idEmpresa, 'MAESTRO_COLORES', ['CODIGO_COLOR', 'DETALLE_COLOR'], 'CODIGO_COLOR'),
     repository.obtenerTallesModulosConsulta(idEmpresa),
+    simple(idEmpresa, 'MAESTRO_RUBROS', ['CODIGO_RUBRO', 'DETALLE_RUBRO'], 'CODIGO_RUBRO'),
   ]);
   const normalizar = valor => String(valor ?? '').trim().toUpperCase();
   const porCodigo = (filas, campo) => new Map(filas.map(fila => [normalizar(fila[campo]), fila]));
@@ -718,6 +719,7 @@ async function completarProductosHistoricos(idEmpresa, productos) {
   const colorPorCodigo = porCodigo(colores, 'CODIGO_COLOR');
   const marcaPorNombre = porCodigo(marcas, 'DETALLE_MARCA');
   const marcaPorCodigo = porCodigo(marcas, 'CODIGO_MARCA');
+  const rubroPorCodigo = porCodigo(rubros, 'CODIGO_RUBRO');
   const modelosPorRubro = new Map();
   for (const modelo of modelos) {
     const clave = [normalizar(modelo.CODIGO_MODELO), normalizar(modelo.RUBRO_MODELO)].join('|');
@@ -732,7 +734,8 @@ async function completarProductosHistoricos(idEmpresa, productos) {
     const esModulo = /^[03456789]$/.test(datos.clasificacion);
     const esSuelto = /^[12]$/.test(datos.clasificacion);
     if (!esModulo && !esSuelto) return item;
-    const rubro = normalizar(item.DETALLE_RUBRO);
+    const rubroMaestro = rubroPorCodigo.get(datos.rubro);
+    const rubro = normalizar(rubroMaestro?.DETALLE_RUBRO || item.DETALLE_RUBRO);
     const modelo = modelosPorRubro.get(`${datos.modeloCrudo}|${rubro}`) ||
       modelosPorRubro.get(`${datos.modeloAlternativo}|${rubro}`);
     const marca = marcaPorNombre.get(normalizar(modelo?.MARCA_MODELO)) ||
@@ -743,10 +746,12 @@ async function completarProductosHistoricos(idEmpresa, productos) {
       ...item,
       TIPO_PRODUCTO: esModulo ? 'MODULO' : 'PAR_SUELTO',
       TIPO_PRODUCTO_DETALLE: esModulo ? 'MODULO' : datos.clasificacion === '1' ? 'PRIMERA' : 'SEGUNDA',
-      CODIGO_MODELO: modelo?.CODIGO_MODELO,
+      CODIGO_MODELO: modelo?.CODIGO_MODELO || datos.modeloCrudo,
       DETALLE_MODELO: modelo?.DETALLE_MODELO,
       CODIGO_MARCA: marca?.CODIGO_MARCA,
       DETALLE_MARCA: marca?.DETALLE_MARCA,
+      CODIGO_RUBRO: rubroMaestro?.CODIGO_RUBRO || item.CODIGO_RUBRO,
+      DETALLE_RUBRO: rubroMaestro?.DETALLE_RUBRO || item.DETALLE_RUBRO,
       LICENCIA: modelo?.LICENCIA,
       CODIGO_COLOR: datos.color,
       DETALLE_COLOR: colorPorCodigo.get(datos.color)?.DETALLE_COLOR,

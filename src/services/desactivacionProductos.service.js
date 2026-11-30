@@ -20,13 +20,16 @@ async function prepararDesactivacion(contexto, codigoAlfa) {
     }
 
     const [relaciones, productos] = await Promise.all([
-        cargarRelaciones(contexto.idEmpresa, { sinFallback: true }),
+        cargarRelaciones(contexto.idEmpresa, { sinFallback: true }).catch(error => {
+            console.warn(`[BAJA PRODUCTOS] Relaciones no disponibles para empresa ${contexto.idEmpresa}: ${error.message}`);
+            return null;
+        }),
         repositorio.consultarProductos(contexto.idEmpresa),
     ]);
     const porCodigo = new Map(productos.map(item => [codigo(item.CODIGO_ALFA), item]));
     const porCurva = new Map();
     const secundarias = new Set();
-    for (const [modulo, relacionados] of relaciones) {
+    for (const [modulo, relacionados] of relaciones || []) {
         if (!activo(porCodigo.get(modulo))) continue;
         const sueltos = new Set(relacionados);
         for (const relacionado of relacionados) {
@@ -41,9 +44,7 @@ async function prepararDesactivacion(contexto, codigoAlfa) {
         }
         porCurva.set(modulo, sueltos);
     }
-    if (esModulo && !porCurva.has(principalCodigo)) {
-        throw new Error('El módulo no figura en TBL_RELACION.TXT. Revisá el maestro de relaciones.');
-    }
+    const relacionesDisponibles = Boolean(relaciones && (esModulo ? porCurva.has(principalCodigo) : relaciones.size));
 
     const resumir = (cod, producto) => {
         const curvas = [...porCurva].filter(([modulo, sueltos]) => modulo !== principalCodigo && sueltos.has(cod));
@@ -73,13 +74,17 @@ async function prepararDesactivacion(contexto, codigoAlfa) {
             principal: resumir(principalCodigo, principal),
             sueltos: [...relacionados].map(([cod, producto]) => resumir(cod, producto)),
             fueraDeAlcance,
+            relacionesDisponibles,
         },
     };
 }
 
 async function generarDesactivacion(contexto, codigoAlfa, sueltos) {
     if (!Array.isArray(sueltos)) throw new Error('La selección de sueltos es inválida.');
-    const { principal, relacionados } = await prepararDesactivacion(contexto, codigoAlfa);
+    const { principal, relacionados, vista } = await prepararDesactivacion(contexto, codigoAlfa);
+    if (!vista.relacionesDisponibles && codigo(principal.TIPO_PRODUCTO) !== 'MODULO') {
+        throw new Error('Para preparar la baja de un suelto se necesita verificar sus curvas en TBL_RELACION.TXT.');
+    }
     const seleccionados = [principal];
     for (const cod of new Set(sueltos.map(codigo))) {
         const producto = relacionados.get(cod);

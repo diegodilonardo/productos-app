@@ -287,7 +287,7 @@ async function abrirDesactivacionProducto(codigoAlfa, boton) {
   const descargar = $('btnDescargarDesactivacionProducto');
   const aviso = $('avisoDesactivacionProducto');
   const lista = $('sueltosDesactivacionProducto');
-  const cantidadCurvas = producto => producto.curvasActivas > 0
+    const cantidadCurvas = producto => producto.curvasActivas > 0
     ? ` · En ${producto.curvasActivas} curva(s) activa(s)${producto.curvasVisibles.length ? ` (${producto.curvasVisibles.join(', ')})` : ''}`
     : '';
   boton.disabled = true;
@@ -312,8 +312,10 @@ async function abrirDesactivacionProducto(codigoAlfa, boton) {
       opcion.append(incluir, `${producto.codigoAlfa} · ${producto.tipo}${cantidadCurvas(producto)}`);
       lista.append(opcion);
     }
-    aviso.textContent = '';
-    descargar.disabled = false;
+    aviso.textContent = vista.relacionesDisponibles ? '' : vista.principal.tipo === 'MODULO'
+      ? 'No se pudieron verificar los sueltos en TBL_RELACION.TXT. La descarga incluye solo el módulo.'
+      : 'Para preparar la baja de este suelto, primero tienen que estar disponibles sus relaciones en TBL_RELACION.TXT.';
+    descargar.disabled = !vista.relacionesDisponibles && vista.principal.tipo !== 'MODULO';
     descargar.onclick = async () => {
       descargar.disabled = true;
       try {

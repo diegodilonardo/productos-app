@@ -32,6 +32,7 @@ async function iniciarNuevoPedido() {
     document.getElementById(id).addEventListener('change', aplicarFiltrosAltas);
   });
   document.getElementById('limpiarFiltrosAltas').addEventListener('click', limpiarFiltrosAltas);
+  document.getElementById('filtroModelosAlta').addEventListener('input', renderizarAltasFiltradas);
   document.getElementById('verProductosSeleccionados').addEventListener('click', mostrarProductosSeleccionados);
 
   actualizarResumen();
@@ -365,12 +366,17 @@ function obtenerAltasFiltradas() {
   const ano = document.getElementById('filtroAnoAlta').value;
   const rubro = document.getElementById('filtroRubroAlta').value;
   const proveedor = document.getElementById('filtroProveedorAlta').value;
+  const entradaModelos = document.getElementById('filtroModelosAlta').value;
+  const normalizarModelo = valor => String(valor ?? '').normalize('NFD').replace(/\p{M}/gu, '').trim().toUpperCase();
+  const terminos = entradaModelos.split(entradaModelos.includes(',') ? /[,;\n]+/ : /[;\s]+/)
+    .map(normalizarModelo).filter(Boolean);
 
   return altas.filter(alta =>
     (!temporada || String(alta.CODIGO_TEMPORADA || alta.DETALLE_TEMPORADA || '') === temporada) &&
     (!ano || String(alta.CODIGO_ANO || '') === ano) &&
     (!rubro || String(alta.CODIGO_RUBRO || alta.DETALLE_RUBRO || '') === rubro) &&
-    (!proveedor || proveedoresDelAlta(alta).some(nombre => nombre.toLocaleUpperCase('es') === proveedor))
+    (!proveedor || proveedoresDelAlta(alta).some(nombre => nombre.toLocaleUpperCase('es') === proveedor)) &&
+    (!terminos.length || terminos.some(termino => normalizarModelo(alta.MODELOS_ALTA).includes(termino)))
   );
 }
 
@@ -419,7 +425,7 @@ async function aplicarFiltrosAltas() {
 }
 
 function limpiarFiltrosAltas() {
-  ['filtroTemporadaAlta', 'filtroAnoAlta', 'filtroRubroAlta', 'filtroProveedorAlta'].forEach(id => {
+  ['filtroTemporadaAlta', 'filtroAnoAlta', 'filtroRubroAlta', 'filtroProveedorAlta', 'filtroModelosAlta'].forEach(id => {
     document.getElementById(id).value = '';
   });
   renderizarAltasFiltradas();

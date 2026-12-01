@@ -39,6 +39,18 @@ async function obtenerAltasDisponibles(idEmpresa) {
         A.CODIGO_TEMPORADA, A.DETALLE_TEMPORADA,
         A.CODIGO_ANO,
         STUFF((
+          SELECT DISTINCT '||' + CONCAT(DM.CODIGO_MODELO, ' ', DM.DETALLE_MODELO)
+          FROM dbo.ALTAS_PRODUCTOS_DETALLE DM
+          INNER JOIN dbo.PRODUCTOS PM
+            ON PM.ID_EMPRESA = DM.ID_EMPRESA
+           AND PM.CODIGO_ALFA = DM.CODIGO_ALFA
+           AND LTRIM(RTRIM(ISNULL(PM.C_ESTADIO, ''))) <> '9'
+          WHERE DM.ID_EMPRESA = A.ID_EMPRESA AND DM.ID_ALTA = A.ID_ALTA
+            AND (DM.TIPO_PRODUCTO_DETALLE = 'MODULO'
+              OR (DM.TIPO_PRODUCTO_DETALLE = 'PAR_SUELTO' AND DM.CODIGO_CLASIFICACION = '1'))
+          FOR XML PATH(''), TYPE
+        ).value('.', 'nvarchar(max)'), 1, 2, '') AS MODELOS_ALTA,
+        STUFF((
           SELECT DISTINCT
             '||' + LTRIM(RTRIM(DP.DETALLE_PROVEEDOR))
           FROM dbo.ALTAS_PRODUCTOS_DETALLE DP

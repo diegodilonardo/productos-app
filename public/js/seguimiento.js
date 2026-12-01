@@ -196,7 +196,16 @@ async function cargarTodo() {
 
     // El seguimiento EAN es considerablemente más pesado. Se carga en
     // paralelo, pero no demora la presentación inicial de las Altas.
-    const eanData = await promesaEan;
+    pintarDatosSeguimientoEan(await promesaEan);
+  } catch (error) {
+    mostrarAlerta(error.message, 'danger');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Actualizar';
+  }
+}
+
+function pintarDatosSeguimientoEan(eanData) {
     const seguimientoEan = extraerResultado(eanData) || {};
     productosSeguimientoEan = Array.isArray(seguimientoEan.productos)
       ? seguimientoEan.productos
@@ -216,13 +225,7 @@ async function cargarTodo() {
     pintarResumenEan(seguimientoEan.resumen || {});
     pintarSeguimientoEan();
     actualizarBotonImagenesEan();
-
-  } catch (error) {
-    mostrarAlerta(error.message, 'danger');
-  } finally {
-    btn.disabled = false;
-    btn.textContent = 'Actualizar';
-  }
+    return seguimientoEan.resumen || {};
 }
 
 function pintarCargaSeguimiento() {
@@ -821,10 +824,15 @@ async function actualizarMaestroEan(event) {
   boton.disabled = true;
   boton.textContent = 'Verificando EAN...';
   try {
-    const data = await apiSeguimiento('/api/seguimiento/ean/actualizar-maestro', { method: 'POST' });
+    await apiSeguimiento('/api/seguimiento/ean/actualizar-maestro', { method: 'POST' });
     if (idEmpresaSeguimiento !== empresa) return;
-    await cargarTodo();
-    if (idEmpresaSeguimiento === empresa) mostrarToastSeguimiento(data.mensaje, 'success');
+    const datos = await apiSeguimiento('/api/seguimiento/ean');
+    if (idEmpresaSeguimiento !== empresa) return;
+    const resumen = pintarDatosSeguimientoEan(datos);
+    mostrarToastSeguimiento(
+      `EAN en Presea. Confirmados: ${resumen.confirmadosErp ?? 0}. Pendientes: ${resumen.pendientesErp ?? 0}.`,
+      'success'
+    );
   } catch (error) {
     if (idEmpresaSeguimiento === empresa) mostrarToastSeguimiento(error.message, 'danger');
   } finally {

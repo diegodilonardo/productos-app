@@ -43,6 +43,8 @@ test('el template de carga contiene referencias y únicamente cuatro campos edit
   assert.equal(hoja.getCell('D2').value, '35 AL 40');
   assert.equal(hoja.getCell('E2').value, 12);
   assert.equal(hoja.getCell('F2').value, '');
+  assert.equal(hoja.getCell('F2').dataValidation.operator, 'greaterThanOrEqual');
+  assert.deepEqual(hoja.getCell('F2').dataValidation.formulae, [0]);
   assert.equal(hoja.getCell('G2').value, '');
   assert.equal(hoja.sheetProtection.sheet, true);
   for (const celda of ['A2', 'B2', 'C2', 'D2', 'E2']) assert.notEqual(hoja.getCell(celda).protection?.locked, false);
@@ -58,6 +60,7 @@ test('la importación prepara cantidades, FOB, adicional y observaciones por COD
   hoja.getCell('G2').value = 10.5;
   hoja.getCell('H2').value = 1.25;
   hoja.getCell('I2').value = 'Entrega especial';
+  hoja.getCell('F3').value = 0;
   const importado = await leerPlantillaCargaPedido(
     Buffer.from(await libro.xlsx.writeBuffer()), productos
   );

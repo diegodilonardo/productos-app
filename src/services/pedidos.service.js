@@ -501,7 +501,11 @@ async function crearPlantillaCargaPedido(productos, codigoPedido = '') {
     fila.getCell(8).numFmt = '0.0000';
   });
   hoja.getColumn(6).eachCell((celda, fila) => {
-    if (fila > 1) celda.dataValidation = { type: 'whole', operator: 'greaterThan', formulae: [0], allowBlank: true, showErrorMessage: true, error: 'Ingrese una cantidad entera mayor que cero.' };
+    if (fila > 1) celda.dataValidation = {
+      type: 'whole', operator: 'greaterThanOrEqual', formulae: [0], allowBlank: true,
+      showInputMessage: true, promptTitle: 'Cantidad de pares', prompt: 'Ingresá 0 para omitir el producto.',
+      showErrorMessage: true, error: 'Ingrese una cantidad entera mayor o igual a cero.',
+    };
   });
   for (const columna of [7, 8]) hoja.getColumn(columna).eachCell((celda, fila) => {
     if (fila > 1) celda.dataValidation = { type: 'decimal', operator: 'greaterThanOrEqual', formulae: [0], allowBlank: true, showErrorMessage: true, error: 'Ingrese un valor mayor o igual a cero.' };
@@ -549,11 +553,12 @@ async function leerPlantillaCargaPedido(buffer, productos) {
     if (vistos.has(clave)) { errores.push(`Fila ${numeroFila}: COD_ALFA ${codigoAlfa} está repetido.`); continue; }
     vistos.add(clave);
     const cantidadPares = Number(cantidadValor);
+    if (texto(cantidadValor) && cantidadPares === 0) continue;
     const fob = Number(fobValor);
     const adicional = texto(adicionalValor) === '' ? 0 : Number(adicionalValor);
     const pares = Number(producto.PARES || 0);
     const esModulo = normalizarTipoProducto(producto.TIPO_PRODUCTO_DETALLE || producto.TIPO_PRODUCTO) === 'MODULO';
-    if (!texto(cantidadValor) || !Number.isInteger(cantidadPares) || cantidadPares <= 0) errores.push(`Fila ${numeroFila}: CANTIDAD PARES debe ser un entero mayor que cero.`);
+    if (!texto(cantidadValor) || !Number.isInteger(cantidadPares) || cantidadPares < 0) errores.push(`Fila ${numeroFila}: CANTIDAD PARES debe ser un entero mayor o igual a cero.`);
     else if (esModulo && pares > 0 && cantidadPares % pares !== 0) errores.push(`Fila ${numeroFila}: CANTIDAD PARES debe ser múltiplo de ${pares}.`);
     if (!texto(fobValor) || !Number.isFinite(fob) || fob < 0) errores.push(`Fila ${numeroFila}: FOB debe ser un número mayor o igual a cero.`);
     if (!Number.isFinite(adicional) || adicional < 0) errores.push(`Fila ${numeroFila}: ADICIONAL debe ser un número mayor o igual a cero.`);

@@ -1107,7 +1107,8 @@ async function limpiarCarpeta(rutaRemota) {
 async function descargarArchivos(
     remotePath,
     archivos,
-    carpetaLocal
+    carpetaLocal,
+    { incluirFechaRemota = false } = {}
 ) {
 
     const config =
@@ -1199,6 +1200,9 @@ async function descargarArchivos(
                         if (!nombre) {
                             continue;
                         }
+                        const fechaRemota = incluirFechaRemota
+                            ? await cliente.lastMod(nombre)
+                            : undefined;
 
 
                         const rutaLocal =
@@ -1212,13 +1216,17 @@ async function descargarArchivos(
                             rutaLocal,
                             nombre
                         );
+                        if (fechaRemota && (await cliente.lastMod(nombre)).getTime() !== fechaRemota.getTime()) {
+                            throw new Error(`El archivo ${nombre} cambió durante la descarga.`);
+                        }
 
 
                         descargados.push({
                             archivo:
                                 nombre,
 
-                            rutaLocal
+                            rutaLocal,
+                            ...(fechaRemota ? { fechaRemota } : {})
                         });
                     }
 

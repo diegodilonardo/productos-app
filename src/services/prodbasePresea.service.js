@@ -7,12 +7,15 @@ const archivo = 'TBL_PRODBASE_VICBOR.TXT';
 let cacheVicbor;
 
 const clave = campos => JSON.stringify(campos.map(valor => String(valor ?? '').trim().toUpperCase()));
+const MARCA_INFORMADA = 'MARCA_INFORMADA';
 
 function leerEstadosProdbase(contenido) {
     const estados = new Map();
     for (const linea of contenido.split(/\r?\n/)) {
         const [ano, curva, modelo, , temporada, marca, , noActualiz, , , , , , color] = linea.split('|');
-        if (![ano, curva, modelo, temporada, marca, color].every(valor => valor?.trim())) continue;
+        const referencia = [modelo, curva, ano, temporada, color];
+        if (!referencia.every(valor => valor?.trim())) continue;
+        if (marca?.trim()) estados.set(clave([MARCA_INFORMADA, ...referencia]), true);
         const indicador = noActualiz?.trim().toUpperCase();
         if (indicador !== 'S' && indicador !== 'N') continue;
         const id = clave([marca, modelo, curva, ano, temporada, color]);
@@ -50,10 +53,15 @@ async function obtenerEstadosProdbase(acceso) {
 }
 
 function estadoProductoProdbase(estados, producto) {
-    return estados?.get(clave([
-        producto.DETALLE_MARCA, producto.CODIGO_MODELO, producto.CODIGO_MODULO || producto.CODIGO_TALLE,
+    if (!estados) return null;
+    const referencia = [
+        producto.CODIGO_MODELO, producto.CODIGO_MODULO || producto.CODIGO_TALLE,
         producto.CODIGO_ANO, producto.DETALLE_TEMPORADA, producto.DETALLE_COLOR,
-    ])) ?? null;
+    ];
+    const conMarca = clave([producto.DETALLE_MARCA, ...referencia]);
+    if (estados.has(conMarca)) return estados.get(conMarca);
+    if (estados.has(clave([MARCA_INFORMADA, ...referencia]))) return null;
+    return estados.get(clave(['', ...referencia])) ?? null;
 }
 
 function invalidarProdbaseVicbor() {

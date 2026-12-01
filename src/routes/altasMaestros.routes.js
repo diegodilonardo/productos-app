@@ -3,7 +3,9 @@ const service = require('../services/altasMaestros.service');
 const { getConnection, sql } = require('../config/database');
 const { ejecutarMaestrosEmpresaAhora } = require('../jobs/importarMaestros.job');
 const { ejecutarProductosErpProgramado } = require('../jobs/productosErpSync.scheduler');
-const { invalidarProdbaseVicbor } = require('../services/prodbasePresea.service');
+const { invalidarProdbaseVicbor, obtenerEstadosProdbase } = require('../services/prodbasePresea.service');
+const maestrosService = require('../services/maestros.service');
+const bajasRepository = require('../repositories/desactivacionProductos.repository');
 const { requerirAutenticacion, requerirEmpresa, requerirEscrituraEmpresa, requerirAdminUsuarios } = require('../middlewares/auth.middleware');
 const router = express.Router();
 
@@ -157,21 +159,38 @@ router.put('/destinos', async (req, res) => {
   } catch (e) { res.status(e.status || 500).json({ mensaje: e.message }); }
 });
 router.post('/sincronizar', requerirEscrituraEmpresa, async (req, res) => {
+  const inicio = Date.now();
   try {
     const pool = await getConnection();
     const empresa = await pool.request()
       .input('ID_EMPRESA', sql.Int, req.idEmpresa)
       .query(`
-        SELECT TOP 1 CODIGO_EMPRESA, RAZON_SOCIAL
-        FROM dbo.EMPRESAS
-        WHERE ID_EMPRESA=@ID_EMPRESA;
+        SELECT TOP 1 E.CODIGO_EMPRESA, E.RAZON_SOCIAL,
+          CONVERT(BIT, CASE WHEN EXISTS (
+            SELECT 1 FROM dbo.EMPRESAS_CONFIG C
+            WHERE C.ID_EMPRESA = E.ID_EMPRESA AND C.ACTIVA = 1
+              AND NULLIF(LTRIM(RTRIM(C.FTP_ARCHIVO_PRODUCTOS)), '') IS NOT NULL
+          ) THEN 1 ELSE 0 END) AS TIENE_MAESTRO_PRODUCTOS
+        FROM dbo.EMPRESAS E
+        WHERE E.ID_EMPRESA=@ID_EMPRESA;
       `);
     const registro = empresa.recordset[0];
     if (!registro) return res.status(404).json({ ok: false, mensaje: 'No se encontró la empresa activa.' });
     if (!String(registro.CODIGO_EMPRESA || '').trim()) {
       return res.status(400).json({ ok: false, mensaje: 'La empresa activa no tiene código configurado.' });
     }
-    if (req.body?.tipo === 'PRODUCTOS') {
+    const soloProductos = req.body?.tipo === 'PRODUCTOS';
+    const vicbor = String(registro.CODIGO_EMPRESA).trim() === '0';
+    if (!soloProductos) {
+      const resultado = await ejecutarMaestrosEmpresaAhora(registro.CODIGO_EMPRESA);
+      if (resultado?.omitida) {
+        return res.status(409).json({ ok: false, mensaje: 'Ya hay una actualización de maestros en curso. Esperá a que finalice.' });
+      }
+      if (!resultado?.ok) {
+        return res.status(500).json({ ok: false, mensaje: 'La actualización de maestros no pudo completarse. Revisá el log del servidor.' });
+      }
+    }
+    if (soloProductos || registro.TIENE_MAESTRO_PRODUCTOS) {
       const resultado = await ejecutarProductosErpProgramado(registro.CODIGO_EMPRESA);
       if (resultado?.omitida) {
         return res.status(409).json({ ok: false, mensaje: 'Ya hay una actualización del maestro de productos en curso.' });
@@ -184,25 +203,27 @@ router.post('/sincronizar', requerirEscrituraEmpresa, async (req, res) => {
             : 'No se pudo completar la actualización del maestro de productos de Presea.'
         });
       }
-      if (String(registro.CODIGO_EMPRESA).trim() === '0') invalidarProdbaseVicbor();
-      return res.json({
-        ok: true,
-        duracionMs: resultado.ms,
-        mensaje: 'El maestro de productos se actualizó desde Presea.'
-      });
-    }
-    const resultado = await ejecutarMaestrosEmpresaAhora(registro.CODIGO_EMPRESA);
-    if (resultado?.omitida) {
-      return res.status(409).json({ ok: false, mensaje: 'Ya hay una actualización de maestros en curso. Esperá a que finalice.' });
-    }
-    if (!resultado?.ok) {
-      return res.status(500).json({ ok: false, mensaje: 'La actualización de maestros no pudo completarse. Revisá el log del servidor.' });
+      if (vicbor) {
+        invalidarProdbaseVicbor();
+        const acceso = { ...req.accesoEmpresa, codigoEmpresa: registro.CODIGO_EMPRESA };
+        const estados = await obtenerEstadosProdbase(acceso);
+        if (!estados?.size) {
+          return res.status(502).json({ ok: false, mensaje: 'Se actualizó el maestro de productos, pero no se pudo verificar PRODBASE.' });
+        }
+        if ((await bajasRepository.listarEnviosParaConciliar(req.idEmpresa)).length) {
+          await maestrosService.consultarProductos({ idEmpresa: req.idEmpresa, acceso, incluirBajas: true });
+        }
+      }
     }
     return res.json({
       ok: true,
       empresa: registro.RAZON_SOCIAL,
-      duracionMs: resultado.ms,
-      mensaje: 'Los maestros se descargaron de Presea y se actualizaron correctamente.'
+      duracionMs: Date.now() - inicio,
+      mensaje: vicbor && (soloProductos || registro.TIENE_MAESTRO_PRODUCTOS)
+        ? 'Se actualizó el maestro de productos y se verificó la disponibilidad en STOCK y PRODBASE.'
+        : soloProductos
+          ? 'El maestro de productos se actualizó desde Presea.'
+          : 'Los maestros se descargaron de Presea y se actualizaron correctamente.'
     });
   } catch (e) {
     return res.status(e.status || 500).json({ ok: false, mensaje: e.message });

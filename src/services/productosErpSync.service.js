@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const os = require('node:os');
 const crypto = require('crypto');
 
 const {
@@ -528,7 +529,8 @@ function obtenerCarpetaLocal(
    ============================================================ */
 
 async function descargarArchivoEmpresa(
-  empresa
+  empresa,
+  incluirFechaRemota = false
 ) {
 
   const carpetaLocal =
@@ -543,7 +545,8 @@ async function descargarArchivoEmpresa(
       [
         empresa.FTP_ARCHIVO_PRODUCTOS
       ],
-      carpetaLocal
+    carpetaLocal,
+    { incluirFechaRemota }
     );
 
 
@@ -559,9 +562,46 @@ async function descargarArchivoEmpresa(
   }
 
 
-  return resultado.archivos[0].rutaLocal;
+  return incluirFechaRemota ? resultado.archivos[0] : resultado.archivos[0].rutaLocal;
 }
 
+function aplicarEstadiosStockVicbor(registros, buffer) {
+  const estados = new Map();
+  for (const linea of buffer.toString('latin1').split(/\r?\n/)) {
+    const campos = linea.split('|');
+    const [alfa, erp] = campos.map(texto);
+    const estadio = texto(campos[12]);
+    if (campos.length !== 13 || !alfa || !/^\d+$/.test(erp) || !/^\d*$/.test(estadio)) continue;
+    const clave = `${alfa}|${erp}`;
+    if (estados.has(clave) && estados.get(clave) !== estadio) estados.set(clave, undefined);
+    else estados.set(clave, estadio);
+  }
+  let cambios = 0;
+  for (const registro of registros) {
+    const estadio = estados.get(`${registro.CODIGO_ALFA}|${registro.CODIGO}`);
+    if (estadio === undefined || texto(registro.C_ESTADIO) === estadio) continue;
+    registro.C_ESTADIO = estadio || null;
+    cambios++;
+  }
+  return cambios;
+}
+
+async function aplicarStockVicborReciente(registros, fechaMaestro) {
+  const carpeta = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'stock-vicbor-'));
+  try {
+    const { archivos } = await descargarArchivos('/PRECIOS/VICBOR', ['TBL_STOCK_VICBOR.TXT'], carpeta, {
+      incluirFechaRemota: true,
+    });
+    const [stock] = archivos;
+    if (stock.fechaRemota <= fechaMaestro) return;
+    const cambios = aplicarEstadiosStockVicbor(registros, await fs.promises.readFile(stock.rutaLocal));
+    console.log(`[PRODUCTOS ERP] VICBOR: ${cambios} estados tomados del STOCK más reciente.`);
+  } catch (error) {
+    console.warn(`[PRODUCTOS ERP] VICBOR: no se pudo comparar el archivo de STOCK: ${error.message}`);
+  } finally {
+    await fs.promises.rm(carpeta, { recursive: true, force: true });
+  }
+}
 
 /* ============================================================
    SINCRONIZAR UNA EMPRESA
@@ -573,10 +613,9 @@ async function sincronizarEmpresa(
   pool
 ) {
 
-  const archivo =
-    await descargarArchivoEmpresa(
-      empresa
-    );
+  const esVicbor = texto(empresa.CODIGO_EMPRESA) === '0' && texto(empresa.RAZON_SOCIAL).toUpperCase() === 'VICBOR';
+  const descarga = await descargarArchivoEmpresa(empresa, esVicbor);
+  const archivo = esVicbor ? descarga.rutaLocal : descarga;
 
 
   if (
@@ -624,6 +663,7 @@ async function sincronizarEmpresa(
     );
   }
 
+  if (esVicbor) await aplicarStockVicborReciente(registros, descarga.fechaRemota);
 
   const transaction =
     new sql.Transaction(

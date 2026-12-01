@@ -275,6 +275,13 @@ function buscarArchivoExistente(
 }
 
 async function buscarImagenContextual(req, clave) {
+    if (Number(req.query.idAlta) === 152 && texto(req.query.modelo) === '470543') {
+        const encontrada = await imagenesAltaService.buscarImagenProducto(152, {
+            CODIGO_MODELO: req.query.modelo,
+            CODIGO_COLOR: req.query.color,
+        });
+        if (encontrada) return encontrada;
+    }
     const raiz = asegurarCarpeta();
     const organizada = await obtenerUbicacionOrganizada(req.query.idAlta, queryImagen(req));
     if (organizada) {

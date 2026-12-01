@@ -211,6 +211,25 @@ async function buscarImagenProducto(idAlta, producto) {
   const alta = await altasRepository.obtenerAltaPorId(id);
   if (!alta) return null;
 
+  if (id === 152 && alta.CODIGO_ALTA === 'ALT-20261127-1DF13A38' &&
+      texto(producto.CODIGO_MODELO) === '470543' && texto(producto.CODIGO_COLOR) !== '00') {
+    const detalle = await altasRepository.obtenerDetalleAlta(id);
+    const hijos = detalle.filter(item =>
+      esVerdadero(item.GENERADO_AUTOMATICO) &&
+      texto(item.CODIGO_MODELO) === texto(producto.CODIGO_MODELO) &&
+      texto(item.CODIGO_COLOR) === texto(producto.CODIGO_COLOR)
+    );
+    const moduloMixed = detalle.find(item =>
+      texto(item.CODIGO_MODELO) === '470543' && texto(item.CODIGO_COLOR) === '00' &&
+      texto(item.DETALLE_COLOR).toUpperCase() === 'MIXED' &&
+      hijos.some(hijo => hijo.FAMILIAS_PADRE?.includes(Number(item.ID_DETALLE)))
+    );
+    if (moduloMixed) {
+      const imagenMixed = await buscarImagenProducto(id, moduloMixed);
+      if (imagenMixed) return imagenMixed;
+    }
+  }
+
   /* La tabla conserva la ubicación elegida al subir la foto. Esa ruta es
    * la fuente principal, especialmente cuando la app corre en el servidor
    * con un almacenamiento compartido configurado. */

@@ -157,8 +157,8 @@ router.get('/pedidos/:id', (req, res) => {
   res.render('pedidos/detalle', {
     title: 'Detalle Pedido',
     pagina: 'pedidos',
-    style: '/css/pedidos.css?v=6',
-    script: '/js/pedido-detalle.js?v=8',
+    style: '/css/pedidos.css?v=10',
+    script: '/js/pedido-detalle.js?v=9',
     idPedido: req.params.id,
   });
 });

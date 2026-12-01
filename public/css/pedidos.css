@@ -114,6 +114,15 @@
     background: #f8fafc;
 }
 
+.pedido-detail-summary .pedido-info-grid.pedido-totales-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.pedido-totales-grid strong {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
 .pedido-altas-filtros .form-label {
     margin-bottom: 4px;
     color: #647383;

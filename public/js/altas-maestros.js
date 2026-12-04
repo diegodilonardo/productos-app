@@ -2,6 +2,7 @@ document.addEventListener('DOMContentLoaded', iniciar);
 const $ = id => document.getElementById(id);
 let vistaPreviaModelos = [];
 let consultaMaestros = [];
+let solicitudesMaestros = [];
 const seleccionBajaMultiple = new Set();
 let paginaConsultaMaestros = 1;
 let solicitudMaestroPorConfirmar = null;
@@ -828,16 +829,48 @@ function accionEliminarSolicitudMaestro(registro) {
 
 async function cargar() {
   try {
+    const empresa = empresaValida();
     const d = await api('/api/altas-maestros');
-    const registros = Array.isArray(d.registros) ? d.registros : [];
+    if (empresa !== empresaValida()) return;
+    solicitudesMaestros = Array.isArray(d.registros) ? d.registros : [];
+    for (const selector of $('filtrosSolicitudesMaestros').querySelectorAll('select')) {
+      const anterior = selector.value;
+      const valores = [...new Set(solicitudesMaestros.map(item => valorFiltroSolicitud(item, selector.dataset.campo)))]
+        .filter(Boolean).sort((a, b) => a.localeCompare(b, 'es'));
+      selector.replaceChildren(new Option('Todos', ''), ...valores.map(valor => new Option(valor, valor)));
+      selector.value = valores.includes(anterior) ? anterior : '';
+    }
+    pintarSolicitudesMaestros();
+  } catch (e) {
+    alerta(e.message, 'danger');
+  }
+}
+
+function valorFiltroSolicitud(item, campo) {
+  if (campo === 'ESTADO') return presentacionEstadoMaestro(item.ESTADO).etiqueta;
+  return String(item[campo] || (campo === 'LICENCIA' ? 'Sin licencia' : '')).trim();
+}
+
+function pintarSolicitudesMaestros() {
+    const normalizar = valor => String(valor ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+    const terminos = normalizar($('buscarSolicitudMaestro').value).trim().split(/\s+/).filter(Boolean);
+    const filtros = [...$('filtrosSolicitudesMaestros').querySelectorAll('select')].filter(selector => selector.value);
+    const registros = solicitudesMaestros.filter(item => {
+      if (!filtros.every(selector => valorFiltroSolicitud(item, selector.dataset.campo) === selector.value)) return false;
+      const datos = ['ID_ALTA_MAESTRO', 'TIPO', 'CODIGO', 'NOMBRE', 'MARCA', 'RUBRO', 'LICENCIA', 'USUARIO_CREACION', 'ESTADO']
+        .map(campo => valorFiltroSolicitud(item, campo));
+      datos.push(new Date(item.FECHA_CREACION).toLocaleString('es-AR'));
+      const texto = normalizar(datos.join(' '));
+      return terminos.every(termino => texto.includes(termino));
+    });
+    $('cantidadSolicitudesFiltradas').textContent = `${registros.length} de ${solicitudesMaestros.length}`;
     $('tablaAltasMaestros').innerHTML = registros.map(x => {
       const estado = presentacionEstadoMaestro(x.ESTADO);
       const id = Number(x.ID_ALTA_MAESTRO);
       return `<tr><td><button class="btn btn-sm btn-light border font-monospace fw-bold" type="button" data-copiar-id-maestro="${id}" title="Copiar ID ${id}">${id}</button></td><td>${textoSeguro(x.TIPO)}</td><td class="font-monospace fw-bold">${textoSeguro(x.CODIGO)}</td><td>${textoSeguro(x.NOMBRE)}</td><td>${textoSeguro(x.MARCA || '-')}</td><td>${textoSeguro(x.RUBRO || '-')}</td><td>${textoSeguro(x.LICENCIA || 'Sin licencia')}</td><td>${textoSeguro(x.USUARIO_CREACION || '-')}</td><td><span class="badge ${estado.clase}">${estado.etiqueta}</span></td><td>${new Date(x.FECHA_CREACION).toLocaleString('es-AR')}</td><td class="text-end">${accionesNombreModelo(x)}${accionEliminarSolicitudMaestro(x)}</td></tr>`;
-    }).join('') || '<tr><td colspan="11" class="text-center text-secondary py-4">No hay solicitudes para tus permisos en esta empresa.</td></tr>';
-  } catch (e) {
-    alerta(e.message, 'danger');
-  }
+    }).join('') || `<tr><td colspan="11" class="text-center text-secondary py-4">${solicitudesMaestros.length
+      ? 'No hay solicitudes que coincidan con los filtros.'
+      : 'No hay solicitudes para tus permisos en esta empresa.'}</td></tr>`;
 }
 
 async function copiarTextoPortapapeles(texto) {
@@ -1141,6 +1174,13 @@ async function iniciar() {
   $('tablaVistaPreviaModelos').addEventListener('input', actualizarNombreModeloVistaPrevia);
   $('btnConfirmarModelosMasivos').addEventListener('click', confirmarModelosMasivos);
   $('btnConfirmarSolicitudMaestro').addEventListener('click', confirmarSolicitudMaestro);
+  $('buscarSolicitudMaestro').addEventListener('input', pintarSolicitudesMaestros);
+  $('filtrosSolicitudesMaestros').addEventListener('change', pintarSolicitudesMaestros);
+  $('limpiarFiltrosSolicitudes').addEventListener('click', () => {
+    $('buscarSolicitudMaestro').value = '';
+    for (const selector of $('filtrosSolicitudesMaestros').querySelectorAll('select')) selector.value = '';
+    pintarSolicitudesMaestros();
+  });
   $('tablaAltasMaestros').addEventListener('click', evento => {
     gestionarNombreModelo(evento);
     eliminarSolicitudMaestro(evento);
@@ -1148,6 +1188,8 @@ async function iniciar() {
   });
   $('formAltaMaestro').addEventListener('submit', guardar);
   window.addEventListener('app:empresa-cambiada', event => {
+    solicitudesMaestros = [];
+    $('limpiarFiltrosSolicitudes').click();
     seleccionBajaMultiple.clear();
     event.preventDefault();
     if (!$('panelDestinos').classList.contains('d-none')) {

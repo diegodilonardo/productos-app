@@ -2156,6 +2156,7 @@ function filtrarTallesParSueltoPorRubro(
 
   const permitidosIndumentaria =
     new Set([
+      'T02', 'T04', 'T06', 'T08', 'T10', 'T12', 'T14',
       'T_XS',
       'T_S',
       'T_M',

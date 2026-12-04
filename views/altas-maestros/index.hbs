@@ -389,7 +389,24 @@
           class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2"
         ><div><h2 class="h5 mb-0">Solicitudes</h2><div
               class="small text-secondary"
-            >Presioná un ID para copiarlo y utilizarlo en el script de recuperación.</div></div></div><div class="table-responsive"><table
+            >Presioná un ID para copiarlo y utilizarlo en el script de recuperación.</div></div></div>
+          <div id="filtrosSolicitudesMaestros" class="row g-2 align-items-end mb-3">
+            <div class="col-12 col-lg-6">
+              <label class="form-label mb-1" for="buscarSolicitudMaestro">Buscar solicitudes</label>
+              <input id="buscarSolicitudMaestro" class="form-control form-control-sm" type="search"
+                placeholder="ID, código, descripción, usuario o fecha">
+            </div>
+            <div class="col-auto">
+              <button id="limpiarFiltrosSolicitudes" class="btn btn-sm btn-outline-secondary" type="button">Limpiar filtros</button>
+            </div>
+            <div class="col-auto small text-secondary pb-1" id="cantidadSolicitudesFiltradas" role="status"></div>
+            <div class="w-100 m-0" aria-hidden="true"></div>
+            <div class="col-6 col-md"><label class="form-label mb-1" for="tipoSolicitudFiltro">Tipo</label><select id="tipoSolicitudFiltro" class="form-select form-select-sm" data-campo="TIPO"></select></div>
+            <div class="col-6 col-md"><label class="form-label mb-1" for="marcaSolicitudFiltro">Marca</label><select id="marcaSolicitudFiltro" class="form-select form-select-sm" data-campo="MARCA"></select></div>
+            <div class="col-6 col-md"><label class="form-label mb-1" for="rubroSolicitudFiltro">Rubro</label><select id="rubroSolicitudFiltro" class="form-select form-select-sm" data-campo="RUBRO"></select></div>
+            <div class="col-6 col-md"><label class="form-label mb-1" for="licenciaSolicitudFiltro">Licencia</label><select id="licenciaSolicitudFiltro" class="form-select form-select-sm" data-campo="LICENCIA"></select></div>
+            <div class="col-6 col-md"><label class="form-label mb-1" for="estadoSolicitudFiltro">Estado</label><select id="estadoSolicitudFiltro" class="form-select form-select-sm" data-campo="ESTADO"></select></div>
+          </div><div class="table-responsive"><table
               class="table align-middle"
             ><thead><tr><th>ID</th><th>Tipo</th><th>Código</th><th>Descripción</th><th
                   >Marca</th><th>Rubro</th><th>Licencia</th><th>Creado por</th><th>Estado</th><th

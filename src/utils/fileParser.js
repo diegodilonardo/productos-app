@@ -37,10 +37,14 @@ async function leerArchivoPipe(
     columnasEsperadas
 ) {
 
-    const contenido = await fs.promises.readFile(
-        rutaArchivo,
-        'utf8'
-    );
+    const bytes = await fs.promises.readFile(rutaArchivo);
+    let contenido;
+    try {
+        contenido = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    } catch (error) {
+        if (error.code !== 'ERR_ENCODING_INVALID_ENCODED_DATA') throw error;
+        contenido = new TextDecoder('windows-1252').decode(bytes);
+    }
 
     const lineas = contenido
         .replace(/^\uFEFF/, '') // elimina BOM

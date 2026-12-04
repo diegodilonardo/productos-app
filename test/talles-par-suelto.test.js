@@ -22,7 +22,13 @@ test('CALZADO excluye talles alfabéticos de indumentaria y el talle 00', () => 
 });
 
 test('INDUMENTARIA conserva los códigos reales XL, 2XL y 3XL', () => {
-  assert.deepEqual(codigos(reglas.filtrar(talles, 'INDUMENTARIA')), ['T_XS', 'T_M', 'T_2XL', 'T_3XL']);
+  assert.deepEqual(codigos(reglas.filtrar(talles, 'INDUMENTARIA')), ['T02', 'T_XS', 'T_M', 'T_2XL', 'T_3XL']);
+});
+
+test('INDUMENTARIA incluye los talles numéricos de BABY y KIDS del maestro', () => {
+  const infantiles = ['02', '04', '06', '08', '10', '12', '14'];
+  const maestro = [...infantiles, '03', '35'].map(talle => ({ CODIGO_TALLE: `T${talle}`, DETALLE_TALLE: talle }));
+  assert.deepEqual(codigos(reglas.filtrar(maestro, 'INDUMENTARIA')), infantiles.map(talle => `T${talle}`));
 });
 
 test('ACCESORIOS y POP respetan sus conjuntos habilitados', () => {

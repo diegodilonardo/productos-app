@@ -586,6 +586,32 @@ function aplicarEstadiosStockVicbor(registros, buffer) {
   return cambios;
 }
 
+let cacheModulosStockVicbor;
+
+async function obtenerModulosStockVicbor() {
+  if (cacheModulosStockVicbor && cacheModulosStockVicbor.vence > Date.now()) return cacheModulosStockVicbor.datos;
+  const datos = (async () => {
+    const carpeta = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'modulos-stock-vicbor-'));
+    try {
+      const { archivos: [stock] } = await descargarArchivos('/PRECIOS/VICBOR', ['TBL_STOCK_VICBOR.TXT'], carpeta);
+      const contenido = await fs.promises.readFile(stock.rutaLocal, 'latin1');
+      const modulos = new Map();
+      for (const fila of contenido.split(/\r?\n/)) {
+        const [alfa, erp, , , , , , , , curva, , nivel] = fila.split('|').map(texto);
+        if (nivel === '950' && alfa && erp && curva) modulos.set(`${alfa}|${erp}`, curva);
+      }
+      return modulos;
+    } finally {
+      await fs.promises.rm(carpeta, { recursive: true, force: true });
+    }
+  })().catch(error => {
+    console.warn(`[PRODUCTOS ERP] No se pudieron leer los módulos de STOCK VICBOR: ${error.message}`);
+    return new Map();
+  });
+  cacheModulosStockVicbor = { datos, vence: Date.now() + 60_000 };
+  return datos;
+}
+
 async function aplicarStockVicborReciente(registros, fechaMaestro) {
   const carpeta = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'stock-vicbor-'));
   try {
@@ -1486,5 +1512,6 @@ module.exports = {
   cargarFichasVariantes,
   sincronizarProductosErp,
   resolverArchivo,
-  parsearArchivoProductos: parsear
+  parsearArchivoProductos: parsear,
+  obtenerModulosStockVicbor
 };

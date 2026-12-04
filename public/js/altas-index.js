@@ -720,7 +720,7 @@ function pintarTarjetasAltas(filas) {
         <div class="altas-empty-icon">ALT</div>
         <strong>No hay altas para mostrar</strong>
         <span>Probá cambiando la búsqueda o el filtro de estado.</span>
-        <a href="/altas/nueva" class="btn btn-sm btn-outline-primary mt-2">Crear nueva Alta</a>
+        <a href="/altas/nueva" data-requiere-crear-alta class="btn btn-sm btn-outline-primary mt-2">Crear nueva Alta</a>
       </div>
     `;
     return;
@@ -809,7 +809,7 @@ function pintarTablaAltas(filas) {
             <div class="altas-empty-icon">ALT</div>
             <strong>No hay altas para mostrar</strong>
             <span>Probá cambiando la búsqueda o el filtro de estado.</span>
-            <a href="/altas/nueva" class="btn btn-sm btn-outline-primary mt-2">
+            <a href="/altas/nueva" data-requiere-crear-alta class="btn btn-sm btn-outline-primary mt-2">
               Crear nueva Alta
             </a>
           </div>

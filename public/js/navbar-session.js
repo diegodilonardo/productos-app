@@ -328,6 +328,7 @@ function actualizarPermisosNavbar(
         .toUpperCase()
     );
 
+  document.body.classList.toggle('puede-crear-alta', puedeEscribir);
   document
     .getElementById(
       'navNuevaAlta'

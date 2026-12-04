@@ -2803,3 +2803,7 @@ main .progress {
   }
 }
 .badge-sin-novedades-erp{background-color:#6f42c1!important;color:#fff!important}
+
+body:not(.puede-crear-alta) [data-requiere-crear-alta] {
+  display: none !important;
+}

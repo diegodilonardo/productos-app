@@ -707,13 +707,16 @@ async function consultarModelos({ idEmpresa, acceso }) {
 
 async function completarProductosHistoricos(idEmpresa, productos) {
   if (productos.every(item => item.ID_ALTA)) return productos;
-  const [modelos, marcas, temporadas, colores, curvas, rubros] = await Promise.all([
+  const [modelos, marcas, temporadas, colores, curvas, rubros, modulosStock] = await Promise.all([
     repository.buscarModelos({ idEmpresa, sinLimite: true }),
     simple(idEmpresa, 'MAESTRO_MARCAS', ['CODIGO_MARCA', 'DETALLE_MARCA'], 'CODIGO_MARCA'),
     obtenerTemporadas({ idEmpresa }),
     simple(idEmpresa, 'MAESTRO_COLORES', ['CODIGO_COLOR', 'DETALLE_COLOR'], 'CODIGO_COLOR'),
     repository.obtenerTallesModulosConsulta(idEmpresa),
     simple(idEmpresa, 'MAESTRO_RUBROS', ['CODIGO_RUBRO', 'DETALLE_RUBRO'], 'CODIGO_RUBRO'),
+    Number(idEmpresa) === 1
+      ? require('./productosErpSync.service').obtenerModulosStockVicbor()
+      : new Map(),
   ]);
   const normalizar = valor => String(valor ?? '').trim().toUpperCase();
   const porCodigo = (filas, campo) => new Map(filas.map(fila => [normalizar(fila[campo]), fila]));
@@ -734,8 +737,10 @@ async function completarProductosHistoricos(idEmpresa, productos) {
     const alfa = normalizar(item.CODIGO_ALFA);
     if (!/^(?:\d{4}[A-Z0-9]{11}|\d{4}MT\d{3}\d[A-Z0-9]{4})$/.test(alfa)) return item;
     const datos = datosCodigoAlfa(alfa);
-    const esModulo = /^[03456789]$/.test(datos.clasificacion);
-    const esSuelto = /^[12]$/.test(datos.clasificacion);
+    const curvaStock = modulosStock.get(`${alfa}|${normalizar(item.CODIGO_ERP)}`);
+    const codigoCurva = normalizar(curvaStock || datos.curva);
+    const esModulo = Boolean(curvaStock) || /^[03456789]$/.test(datos.clasificacion);
+    const esSuelto = !esModulo && /^[12]$/.test(datos.clasificacion);
     if (!esModulo && !esSuelto) return item;
     const rubroMaestro = rubroPorCodigo.get(datos.rubro);
     const rubro = normalizar(rubroMaestro?.DETALLE_RUBRO || item.DETALLE_RUBRO);
@@ -743,8 +748,8 @@ async function completarProductosHistoricos(idEmpresa, productos) {
       modelosPorRubro.get(`${datos.modeloAlternativo}|${rubro}`);
     const marca = marcaPorNombre.get(normalizar(modelo?.MARCA_MODELO)) ||
       marcaPorCodigo.get(normalizar(modelo?.MARCA_MODELO));
-    const curva = esModulo ? curvaPorCodigo.get(datos.curva) : null;
-    const detalleCurva = curva?.DETALLE_MODULO || datos.curva;
+    const curva = esModulo ? curvaPorCodigo.get(codigoCurva) : null;
+    const detalleCurva = curva?.DETALLE_MODULO || codigoCurva;
     return {
       ...item,
       TIPO_PRODUCTO: esModulo ? 'MODULO' : 'PAR_SUELTO',
@@ -761,7 +766,7 @@ async function completarProductosHistoricos(idEmpresa, productos) {
       CODIGO_ANO: datos.ano,
       CODIGO_TEMPORADA: datos.temporada,
       DETALLE_TEMPORADA: temporadaPorCodigo.get(datos.temporada)?.DETALLE_TEMPORADA,
-      CODIGO_MODULO: esModulo ? datos.curva : null,
+      CODIGO_MODULO: esModulo ? codigoCurva : null,
       DETALLE_MODULO: esModulo ? detalleCurva : null,
       CODIGO_TALLE: esSuelto ? datos.curva : null,
       TALLE_MODULO: detalleCurva,

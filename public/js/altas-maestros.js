@@ -173,6 +173,16 @@ async function operarDestino(evento, verificar) {
   } catch (e) { alerta(e.message, 'danger'); }
   finally { boton.disabled = false; }
 }
+function consultarDisponibilidadProducto(producto) {
+  const stockInactivo = producto.ESTADO_PRODUCTO === 'INHABILITADO';
+  const prodbase = producto.PRODBASE_INHABILITADO;
+  const confirmado = prodbase == null && Boolean(producto.PRODBASE_BAJA_CONFIRMADA);
+  return {
+    stockInactivo, prodbase, confirmado,
+    diferencia: prodbase != null ? prodbase !== stockInactivo : confirmado && !stockInactivo,
+  };
+}
+
 function filasConsultaFiltradas() {
   const texto = $('buscarConsultaMaestros').value.trim().toUpperCase();
   const estado = $('estadoConsultaModulos').value;
@@ -182,6 +192,9 @@ function filasConsultaFiltradas() {
   const licencia = $('filtroLicenciaModelos').value;
   const tipoProducto = $('filtroTipoProductos').value;
   const estadoProducto = $('filtroEstadoProductos').value;
+  const estadoProdbase = $('filtroProdbaseProductos').value;
+  const estadoBaja = $('filtroBajaProductos').value;
+  const comparacion = $('filtroComparacionProductos').value;
   const filtrosProducto = tipo === 'PRODUCTOS' ? [
     ['filtroCurvaProductos', 'CODIGO_MODULO', 'DETALLE_MODULO'],
     ['filtroColorProductos', 'CODIGO_COLOR', 'DETALLE_COLOR'],
@@ -197,6 +210,16 @@ function filasConsultaFiltradas() {
     }
     if (tipo === 'PRODUCTOS' && tipoProducto !== 'TODOS' && String(item.TIPO_PRODUCTO || '').trim().toUpperCase() !== tipoProducto) return false;
     if (tipo === 'PRODUCTOS' && estadoProducto !== 'TODOS' && String(item.ESTADO_PRODUCTO || 'HABILITADO').trim().toUpperCase() !== estadoProducto) return false;
+    if (tipo === 'PRODUCTOS') {
+      const { stockInactivo, prodbase, confirmado, diferencia } = consultarDisponibilidadProducto(item);
+      const estado = prodbase === true ? 'INHABILITADO' : prodbase === false ? 'HABILITADO'
+        : confirmado ? 'CONFIRMADO' : 'SIN_VERIFICAR';
+      if (estadoProdbase && estado !== estadoProdbase) return false;
+      if (estadoBaja && Boolean(item.BAJA_PENDIENTE) !== (estadoBaja === 'PENDIENTE')) return false;
+      if (comparacion === 'DIFERENCIA' && !diferencia) return false;
+      if (comparacion === 'AMBOS_INHABILITADOS' && !(stockInactivo && (prodbase === true || confirmado))) return false;
+      if (comparacion === 'AMBOS_HABILITADOS' && !(!stockInactivo && prodbase === false)) return false;
+    }
     if (!filtrosProducto.every(([busqueda, campos]) =>
       !busqueda || campos.some(campo => String(item[campo] ?? '').toUpperCase().includes(busqueda))
     )) return false;
@@ -260,9 +283,8 @@ function renderConsultaMaestros() {
     [...$('tablaConsultaMaestros').rows].forEach((fila, indice) => {
       const producto = pagina[indice];
       if (!producto) return;
-      const stockInactivo = producto.ESTADO_PRODUCTO === 'INHABILITADO';
-      const estadoProdbase = producto.PRODBASE_INHABILITADO;
-      const prodbaseConfirmado = estadoProdbase == null && Boolean(producto.PRODBASE_BAJA_CONFIRMADA);
+      const { stockInactivo, prodbase: estadoProdbase, confirmado: prodbaseConfirmado, diferencia } =
+        consultarDisponibilidadProducto(producto);
       if (!stockInactivo && estadoProdbase !== true && !prodbaseConfirmado && !producto.BAJA_PENDIENTE) return;
       const disponibilidad = fila.cells[4];
       disponibilidad.querySelector('.badge').textContent = stockInactivo ? 'STOCK inhabilitado' : 'STOCK habilitado';
@@ -277,7 +299,7 @@ function renderConsultaMaestros() {
       };
       if (estadoProdbase != null) {
         agregarEstado(estadoProdbase ? 'PRODBASE inhabilitado' : 'PRODBASE habilitado', estadoProdbase ? 'danger' : 'success');
-        if (estadoProdbase !== stockInactivo) agregarEstado('Revisar diferencia entre tablas', 'warning');
+        if (diferencia) agregarEstado('Revisar diferencia entre tablas', 'warning');
       } else if (prodbaseConfirmado) {
         agregarEstado('PRODBASE baja confirmada', 'secondary');
         if (!stockInactivo) agregarEstado('Revisar diferencia con STOCK', 'warning');
@@ -604,6 +626,7 @@ async function cargarConsultaMaestros() {
   $('estadoConsultaModulos').classList.toggle('d-none', tipo !== 'MODULOS');
   $('filtroTipoProductos').classList.toggle('d-none', tipo !== 'PRODUCTOS');
   $('filtroEstadoProductos').classList.toggle('d-none', tipo !== 'PRODUCTOS');
+  $('filtrosDisponibilidadProductos').classList.toggle('d-none', tipo !== 'PRODUCTOS');
   $('filtrosDetalleProductos').classList.toggle('d-none', tipo !== 'PRODUCTOS');
   $('filtrosModelosConsulta').classList.toggle('d-none', !['MODELOS', 'PRODUCTOS'].includes(tipo));
   $('tablaConsultaMaestros').innerHTML = '<tr><td colspan="6" class="text-center py-5 text-secondary">Cargando...</td></tr>';
@@ -1169,6 +1192,7 @@ async function iniciar() {
   $('estadoConsultaModulos').addEventListener('change', () => { paginaConsultaMaestros = 1; renderConsultaMaestros(); });
   $('filtroTipoProductos').addEventListener('change', () => { paginaConsultaMaestros = 1; renderConsultaMaestros(); });
   $('filtroEstadoProductos').addEventListener('change', () => { paginaConsultaMaestros = 1; renderConsultaMaestros(); });
+  $('filtrosDisponibilidadProductos').addEventListener('change', () => { paginaConsultaMaestros = 1; renderConsultaMaestros(); });
   for (const id of ['filtroMarcaModelos', 'filtroRubroModelos', 'filtroLicenciaModelos']) $(id).addEventListener('change', () => { paginaConsultaMaestros = 1; renderConsultaMaestros(); });
   $('btnAnteriorConsultaMaestros').addEventListener('click', () => { paginaConsultaMaestros -= 1; renderConsultaMaestros(); });
   $('btnSiguienteConsultaMaestros').addEventListener('click', () => { paginaConsultaMaestros += 1; renderConsultaMaestros(); });

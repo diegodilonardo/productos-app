@@ -486,10 +486,10 @@
             >Módulos</option><option value="PAR_SUELTO">Pares sueltos</option></select><select
             id="filtroEstadoProductos"
             class="form-select d-none"
-          ><option value="TODOS">Habilitados e inhabilitados</option><option
+            aria-label="Estado en STOCK"
+          ><option value="TODOS">STOCK · Todos los estados</option><option
               value="HABILITADO"
-            >Habilitados</option><option value="INHABILITADO">Inhabilitados en
-              Presea</option></select></div></div></div><div
+            >STOCK habilitado</option><option value="INHABILITADO">STOCK inhabilitado</option></select></div></div></div><div
         id="filtrosModelosConsulta"
         class="row g-2 mt-0"
       ><div class="col-md-4"><select
@@ -516,6 +516,35 @@
         <div class="col-md-4">
           <label for="filtroCodAlfaProductos" class="form-label small fw-semibold text-secondary mb-1">COD_ALFA</label>
           <input id="filtroCodAlfaProductos" type="search" class="form-control" placeholder="Código alfa completo o parcial">
+        </div>
+      </div>
+      <div id="filtrosDisponibilidadProductos" class="row g-2 mt-0 d-none">
+        <div class="col-md-4">
+          <label class="form-label small fw-semibold text-secondary mb-1" for="filtroProdbaseProductos">PRODBASE</label>
+          <select id="filtroProdbaseProductos" class="form-select">
+            <option value="">Todos los estados</option>
+            <option value="HABILITADO">Habilitado</option>
+            <option value="INHABILITADO">Inhabilitado</option>
+            <option value="CONFIRMADO">Baja confirmada</option>
+            <option value="SIN_VERIFICAR">Sin verificar</option>
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small fw-semibold text-secondary mb-1" for="filtroBajaProductos">Baja en Presea</label>
+          <select id="filtroBajaProductos" class="form-select">
+            <option value="">Todas</option>
+            <option value="PENDIENTE">Pendiente</option>
+            <option value="SIN_PENDIENTE">Sin baja pendiente</option>
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small fw-semibold text-secondary mb-1" for="filtroComparacionProductos">STOCK y PRODBASE</label>
+          <select id="filtroComparacionProductos" class="form-select">
+            <option value="">Todas las combinaciones</option>
+            <option value="DIFERENCIA">Con diferencia entre tablas</option>
+            <option value="AMBOS_INHABILITADOS">Ambos inhabilitados</option>
+            <option value="AMBOS_HABILITADOS">Ambos habilitados</option>
+          </select>
         </div>
       </div>
     </div>

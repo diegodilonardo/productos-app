@@ -294,7 +294,20 @@ function renderConsultaMaestros() {
   if (permiteLote) {
     const encabezadoProductos = $('encabezadoConsultaMaestros').rows[0];
     const seleccionar = document.createElement('th');
-    seleccionar.textContent = 'Selección';
+    seleccionar.scope = 'col';
+    const casillaPagina = document.createElement('input');
+    casillaPagina.type = 'checkbox';
+    casillaPagina.className = 'form-check-input';
+    casillaPagina.setAttribute('aria-label', 'Seleccionar productos de esta página para baja');
+    casillaPagina.title = 'Seleccionar productos de esta página';
+    seleccionar.append(casillaPagina);
+    const casillasPagina = [];
+    const actualizarCasillaPagina = () => {
+      const marcadas = casillasPagina.filter(casilla => casilla.checked).length;
+      casillaPagina.disabled = casillasPagina.length === 0;
+      casillaPagina.checked = !casillaPagina.disabled && marcadas === casillasPagina.length;
+      casillaPagina.indeterminate = marcadas > 0 && !casillaPagina.checked;
+    };
     encabezadoProductos.prepend(seleccionar);
     const acciones = document.createElement('th');
     acciones.textContent = 'Acciones';
@@ -313,13 +326,16 @@ function renderConsultaMaestros() {
         const casilla = document.createElement('input');
         casilla.type = 'checkbox';
         casilla.className = 'form-check-input';
+        casilla.value = producto.CODIGO_ALFA;
         casilla.setAttribute('aria-label', `Seleccionar ${producto.CODIGO_ALFA} para baja`);
         casilla.checked = seleccionBajaMultiple.has(producto.CODIGO_ALFA);
         casilla.onchange = () => {
           if (casilla.checked) seleccionBajaMultiple.add(producto.CODIGO_ALFA);
           else seleccionBajaMultiple.delete(producto.CODIGO_ALFA);
+          actualizarCasillaPagina();
           actualizarBotonBajaMultiple();
         };
+        casillasPagina.push(casilla);
         celdaSeleccion.append(casilla);
       }
       const boton = document.createElement('button');
@@ -330,6 +346,16 @@ function renderConsultaMaestros() {
       boton.addEventListener('click', () => abrirDesactivacionProducto(producto.CODIGO_ALFA, boton));
       celda.append(boton);
     });
+    casillaPagina.onchange = () => {
+      for (const casilla of casillasPagina) {
+        casilla.checked = casillaPagina.checked;
+        if (casilla.checked) seleccionBajaMultiple.add(casilla.value);
+        else seleccionBajaMultiple.delete(casilla.value);
+      }
+      actualizarCasillaPagina();
+      actualizarBotonBajaMultiple();
+    };
+    actualizarCasillaPagina();
   }
   $('resumenConsultaMaestros').textContent = `${filas.length} registro(s) encontrados`;
   $('rangoConsultaMaestros').textContent = filas.length ? `Mostrando ${inicio + 1}–${Math.min(inicio + filasPorPaginaConsulta, filas.length)} de ${filas.length}` : 'Sin resultados';

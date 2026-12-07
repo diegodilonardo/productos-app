@@ -1071,28 +1071,32 @@ async function generarPdfEtiquetasEan(clavesEntrada, contexto) {
         doc.on('error', reject);
     });
 
-    const grupos = new Map();
+    const modelos = new Map();
     for (const tipo of ['modulos', 'pares']) {
         for (const etiqueta of etiquetas[tipo]) {
-            const clave = JSON.stringify([
-                normalizarTexto(etiqueta.codigoModelo || etiqueta.articulo),
-                normalizarTexto(etiqueta.codigoColor || etiqueta.color),
-            ]);
-            if (!grupos.has(clave)) grupos.set(clave, { modulos: [], pares: [] });
-            grupos.get(clave)[tipo].push(etiqueta);
+            const modelo = normalizarTexto(etiqueta.codigoModelo || etiqueta.articulo);
+            const color = normalizarTexto(etiqueta.codigoColor || etiqueta.color);
+            if (!modelos.has(modelo)) modelos.set(modelo, { modulos: new Map(), pares: new Map() });
+            const colores = modelos.get(modelo)[tipo];
+            if (!colores.has(color)) colores.set(color, []);
+            colores.get(color).push(etiqueta);
         }
     }
-    for (const grupo of grupos.values()) {
-        for (const [indice, modulo] of grupo.modulos.entries()) {
-            if (indice % 2 === 0) doc.addPage({ size: 'A4', margin: 0 });
-            await dibujarModuloPdf(doc, modulo, 14, 14 + (indice % 2) * 295);
+    for (const modelo of modelos.values()) {
+        for (const modulos of modelo.modulos.values()) {
+            for (const [indice, modulo] of modulos.entries()) {
+                if (indice % 2 === 0) doc.addPage({ size: 'A4', margin: 0 });
+                await dibujarModuloPdf(doc, modulo, 14, 14 + (indice % 2) * 295);
+            }
         }
-        for (const [indice, par] of grupo.pares.entries()) {
-            if (indice % 27 === 0) doc.addPage({ size: 'A4', margin: 0 });
-            const posicion = indice % 27;
-            const columna = posicion % 3;
-            const fila = Math.floor(posicion / 3);
-            await dibujarParPdf(doc, par, 35 + columna * 175, 27 + fila * 89);
+        for (const pares of modelo.pares.values()) {
+            for (const [indice, par] of pares.entries()) {
+                if (indice % 27 === 0) doc.addPage({ size: 'A4', margin: 0 });
+                const posicion = indice % 27;
+                const columna = posicion % 3;
+                const fila = Math.floor(posicion / 3);
+                await dibujarParPdf(doc, par, 35 + columna * 175, 27 + fila * 89);
+            }
         }
     }
     doc.end();

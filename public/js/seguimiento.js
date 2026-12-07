@@ -293,6 +293,9 @@ function pintarSeguimientoEan() {
   const tbody = document.getElementById('tablaSeguimientoEan');
   if (!tbody) return;
   const busqueda = String(document.getElementById('buscarSeguimientoEan')?.value || '').trim().toUpperCase();
+  const tieneSeparadores = /[,;]/.test(busqueda);
+  const frases = tieneSeparadores ? busqueda.split(/[,;]+/).map(frase => frase.trim()).filter(Boolean) : [busqueda];
+  const modelos = tieneSeparadores ? [] : busqueda.split(/\s+/);
   const marca = document.getElementById('filtroMarcaEan')?.value || '';
   const estado = document.getElementById('filtroEstadoEan')?.value || '';
   const temporada = document.getElementById('filtroTemporadaEan')?.value || '';
@@ -307,11 +310,14 @@ function pintarSeguimientoEan() {
     if (rubro && claveRubroEan(producto) !== rubro) return false;
     if (proveedor && claveProveedorEan(producto) !== proveedor) return false;
     if (!busqueda) return true;
-    return [producto.CODIGO_ALTA, producto.COD_ALFA, producto.CODIGO_ERP,
+    const valores = [producto.CODIGO_ALTA, producto.COD_ALFA, producto.CODIGO_ERP,
       producto.CODIGO_MODELO, producto.DETALLE_MODELO, producto.CODIGO_COLOR,
       producto.DETALLE_COLOR, producto.EAN_ERP, producto.DETALLE_MARCA,
       producto.DETALLE_RUBRO, producto.LICENCIA_ALTA]
-      .some(valor => String(valor ?? '').toUpperCase().includes(busqueda));
+      .map(valor => String(valor ?? '').toUpperCase());
+    if (frases.some(frase => valores.some(valor => valor.includes(frase)))) return true;
+    return modelos.length > 1 && [producto.CODIGO_MODELO, producto.DETALLE_MODELO]
+      .some(valor => modelos.some(modelo => String(valor ?? '').toUpperCase().includes(modelo)));
   };
   const grupos = gruposSeguimientoEan.map(grupo => {
     const miembros = [grupo.principal, ...(grupo.primeras || [])];

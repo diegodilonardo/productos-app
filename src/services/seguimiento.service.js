@@ -909,6 +909,8 @@ async function prepararEtiquetasEan(clavesEntrada, contexto) {
             0
         ) || Number(producto.PARES || 0) || '-';
         modulos.push({
+            codigoModelo: producto.CODIGO_MODELO,
+            codigoColor: producto.CODIGO_COLOR,
             codigoAlfa: producto.COD_ALFA,
             ean: producto.ESTADO_EAN === 'NO_REQUERIDO' ? '' : producto.EAN_ERP,
             marca: marcaEtiquetaModulo(producto),
@@ -928,6 +930,8 @@ async function prepararEtiquetasEan(clavesEntrada, contexto) {
     const pares = [];
     for (const producto of paresSeleccionados) {
         pares.push({
+            codigoModelo: producto.CODIGO_MODELO,
+            codigoColor: producto.CODIGO_COLOR,
             codigoAlfa: producto.COD_ALFA,
             ean: producto.ESTADO_EAN === 'NO_REQUERIDO' ? '' : producto.EAN_ERP,
             articulo: producto.DETALLE_MODELO || producto.CODIGO_MODELO || '-',
@@ -1067,16 +1071,29 @@ async function generarPdfEtiquetasEan(clavesEntrada, contexto) {
         doc.on('error', reject);
     });
 
-    for (let indice = 0; indice < etiquetas.modulos.length; indice += 1) {
-        if (indice % 2 === 0) doc.addPage({ size: 'A4', margin: 0 });
-        await dibujarModuloPdf(doc, etiquetas.modulos[indice], 14, 14 + (indice % 2) * 295);
+    const grupos = new Map();
+    for (const tipo of ['modulos', 'pares']) {
+        for (const etiqueta of etiquetas[tipo]) {
+            const clave = JSON.stringify([
+                normalizarTexto(etiqueta.codigoModelo || etiqueta.articulo),
+                normalizarTexto(etiqueta.codigoColor || etiqueta.color),
+            ]);
+            if (!grupos.has(clave)) grupos.set(clave, { modulos: [], pares: [] });
+            grupos.get(clave)[tipo].push(etiqueta);
+        }
     }
-    for (let indice = 0; indice < etiquetas.pares.length; indice += 1) {
-        if (indice % 27 === 0) doc.addPage({ size: 'A4', margin: 0 });
-        const posicion = indice % 27;
-        const columna = posicion % 3;
-        const fila = Math.floor(posicion / 3);
-        await dibujarParPdf(doc, etiquetas.pares[indice], 35 + columna * 175, 27 + fila * 89);
+    for (const grupo of grupos.values()) {
+        for (const [indice, modulo] of grupo.modulos.entries()) {
+            if (indice % 2 === 0) doc.addPage({ size: 'A4', margin: 0 });
+            await dibujarModuloPdf(doc, modulo, 14, 14 + (indice % 2) * 295);
+        }
+        for (const [indice, par] of grupo.pares.entries()) {
+            if (indice % 27 === 0) doc.addPage({ size: 'A4', margin: 0 });
+            const posicion = indice % 27;
+            const columna = posicion % 3;
+            const fila = Math.floor(posicion / 3);
+            await dibujarParPdf(doc, par, 35 + columna * 175, 27 + fila * 89);
+        }
     }
     doc.end();
     return terminado;

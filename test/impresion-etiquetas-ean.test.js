@@ -101,6 +101,16 @@ test('la impresión expande los sueltos del módulo y respeta un par seleccionad
     assert.ok(pdf.length > 1000);
 
     const listarConEan = repository.listarProductosSeguimientoEan;
+    const filasOriginales = await listarConEan();
+    const suelto = filasOriginales.find(producto => producto.COD_ALFA === 'SUELTO1');
+    repository.listarProductosSeguimientoEan = async () => [
+      ...filasOriginales,
+      { ...suelto, COD_ALFA: 'OTROCOLOR', CODIGO_COLOR: '99', DETALLE_COLOR: 'Otro color', FAMILIAS_MODULO: '' },
+      { ...suelto, COD_ALFA: 'OTROMODELO', CODIGO_MODELO: 'M99', DETALLE_MODELO: 'Otro modelo', FAMILIAS_MODULO: '' },
+    ];
+    const pdfAgrupado = await servicio.generarPdfEtiquetasEan(['10|MODULO1', '10|OTROCOLOR', '10|OTROMODELO'], contexto);
+    assert.equal((pdfAgrupado.toString('latin1').match(/\/Type \/Page\b/g) || []).length, 4);
+
     for (const eanAnterior of ['', '7792800716269']) {
       repository.listarProductosSeguimientoEan = async () => (await listarConEan()).map(
         producto => ({ ...producto, REQUIERE_EAN: false, EAN_ERP: eanAnterior })

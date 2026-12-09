@@ -87,6 +87,9 @@ test('la impresión expande los sueltos del módulo y respeta un par seleccionad
     const contexto = { idEmpresa: 1, acceso: { empresa: 'VICBOR', todasMarcas: true, todosRubros: true, todasLicencias: true } };
     const seguimiento = await servicio.listarSeguimientoEan(contexto);
     assert.deepEqual(seguimiento.productos.map(producto => producto.ESTADO_EAN), ['CONFIRMADO_ERP', 'CONFIRMADO_ERP']);
+    assert.deepEqual(seguimiento.grupos.find(grupo => grupo.tipo === 'MODULO').principal.DISTRIBUCION_CURVA, [
+      { talle: 'XS', pares: 2 },
+    ]);
     const soloModulo = await servicio.prepararEtiquetasEan(['10|MODULO1'], contexto);
     assert.equal(soloModulo.cantidadModulos, 1);
     assert.equal(soloModulo.cantidadPares, 1);

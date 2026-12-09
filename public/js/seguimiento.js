@@ -513,11 +513,14 @@ function pintarFilaEan(producto, { resumenFamilia = '', boton = '', claseFila = 
     const idAlta = producto.ID_ALTA;
     const claves = clavesSeleccion || [claveProductoEan(producto)];
     const checked = claves.length > 0 && claves.every(clave => seleccionEan.has(clave));
+    const distribucion = (producto.DISTRIBUCION_CURVA || [])
+      .map(({ talle, pares }) => `${escapar(talle)}: ${escapar(pares)}`)
+      .join(' · ');
     return `<tr class="${claseFila} ${inhabilitado ? 'seguimiento-ean-inhabilitado' : ''}">
       <td><div class="seguimiento-ean-image-cell"><input class="form-check-input seguimiento-ean-check" type="checkbox" data-ean-selection="${escapar(claves.join(';;'))}" ${checked ? 'checked' : ''} ${inhabilitado ? 'disabled' : ''} aria-label="Seleccionar ${escapar(producto.COD_ALFA)}"><img class="seguimiento-ean-image" src="${escapar(producto.URL_IMAGEN)}" alt="" loading="lazy" onerror="this.classList.add('d-none');this.nextElementSibling.classList.remove('d-none')"><span class="seguimiento-ean-no-image d-none">Sin foto</span></div></td>
       <td><strong>${prefijo ? `<span class="seguimiento-ean-child-label">${prefijo}</span> ` : ''}${escapar(producto.COD_ALFA || '-')}</strong><div class="small text-secondary">ERP ${escapar(producto.CODIGO_ERP || '-')}</div>${estadoEan === 'INCONSISTENTE_ERP' ? `<div class="small text-danger">Actualmente asignado a ${escapar(producto.COD_ALFA_DUENO_CODIGO || 'otro producto')}</div>` : ''}${resumenFamilia}</td>
       <td><strong>${escapar(producto.DETALLE_MODELO || producto.CODIGO_MODELO || '-')}</strong><div class="small text-secondary">${escapar(producto.DETALLE_COLOR || producto.CODIGO_COLOR || '-')}</div></td>
-      <td>${escapar(producto.TALLE_CURVA || '-')}</td>
+      <td>${escapar(producto.TALLE_CURVA || '-')}${distribucion ? `<div class="small text-secondary mt-1" aria-label="Pares por talle">${distribucion}</div>` : ''}</td>
       <td class="font-monospace fw-semibold">${escapar(producto.EAN_MOSTRADO || producto.EAN_ERP || '-')}</td>
       <td><div class="seguimiento-ean-statuses"><span class="badge ${clase}">${etiqueta}</span>${estadoUrl}</div></td>
       <td><a href="/altas/${encodeURIComponent(idAlta)}/productos">${escapar(producto.CODIGO_ALTA || '-')}</a>${boton ? `<div class="mt-2">${boton}</div>` : ''}</td>

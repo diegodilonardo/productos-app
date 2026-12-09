@@ -455,11 +455,13 @@ async function listarSeguimientoEan({ idEmpresa, acceso }) {
         const directas = primeras.filter(primera =>
             primera.FAMILIAS_MODULO.includes(String(modulo.COD_ALFA))
         );
+        const primerasFamilia = completarPrimerasFamiliaModulo(modulo, directas, primeras);
+        modulo.DISTRIBUCION_CURVA = distribucionCurvaSeguimiento(modulo, primerasFamilia);
         return {
             tipo: 'MODULO',
             clave: `${modulo.ID_ALTA}-${modulo.COD_ALFA}`,
             principal: modulo,
-            primeras: completarPrimerasFamiliaModulo(modulo, directas, primeras),
+            primeras: primerasFamilia,
         };
     });
     const primerasSueltas = primeras
@@ -771,6 +773,19 @@ function composicionCurvaDesdeMaestro(producto) {
     const total = composicion.reduce((suma, item) => suma + item.pares, 0);
     const totalMaestro = Number(producto.PARES_MAESTRO || 0);
     return totalMaestro > 0 && total === totalMaestro ? composicion : [];
+}
+
+function distribucionCurvaSeguimiento(modulo, primeras) {
+    const composicion = composicionCurvaDesdeMaestro(modulo);
+    if (composicion.length) return composicion;
+
+    const talles = [...new Set([...primeras].sort(compararTalles)
+        .map(primera => String(primera.DETALLE_TALLE || primera.CODIGO_TALLE || '').trim())
+        .filter(Boolean))];
+    const total = Number(modulo.PARES || modulo.PARES_MAESTRO || 0);
+    const cantidades = extraerCantidadesCurva(modulo.TALLE_CURVA, talles.length, total);
+    if (!cantidades.length || cantidades.reduce((suma, pares) => suma + pares, 0) !== total) return [];
+    return talles.map((talle, indice) => ({ talle, pares: cantidades[indice] }));
 }
 
 function mismaReferenciaFamilia(modulo, primera) {

@@ -146,7 +146,8 @@ async function listar(idEmpresa, usuario = 'SISTEMA', acceso) {
   return registros.filter(registro => accesoPermiteAlta(acceso, {
     CODIGO_MARCA: marcas.get(normalizar(registro.MARCA)),
     CODIGO_RUBRO: rubros.get(normalizar(registro.RUBRO)),
-    LICENCIA_ALTA: normalizarLicencia(registro.LICENCIA)
+    // El color es un atributo compartido. Marca y rubro identifican su destino de exportación.
+    LICENCIA_ALTA: normalizar(registro.TIPO) === 'COLOR' ? null : normalizarLicencia(registro.LICENCIA)
   }));
 }
 

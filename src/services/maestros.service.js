@@ -737,7 +737,7 @@ async function completarProductosHistoricos(idEmpresa, productos) {
     const alfa = normalizar(item.CODIGO_ALFA);
     if (!/^(?:\d{4}[A-Z0-9]{11}|\d{4}MT\d{3}\d[A-Z0-9]{4})$/.test(alfa)) return item;
     const datos = datosCodigoAlfa(alfa);
-    const curvaStock = modulosStock.get(`${alfa}|${normalizar(item.CODIGO_ERP)}`);
+    const curvaStock = modulosStock.get(`${alfa}|${normalizar(item.CODIGO_ERP)}`)?.curva;
     const codigoCurva = normalizar(curvaStock || datos.curva);
     const esModulo = Boolean(curvaStock) || /^[03456789]$/.test(datos.clasificacion);
     const esSuelto = !esModulo && /^[12]$/.test(datos.clasificacion);

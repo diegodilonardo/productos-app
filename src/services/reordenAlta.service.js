@@ -194,7 +194,7 @@ async function cargarCatalogos(idEmpresa, codigos) {
     pool.request().input('ID_EMPRESA', sql.Int, idEmpresa).query(`SELECT CODIGO_TEMPORADA, DETALLE_TEMPORADA FROM dbo.MAESTRO_TEMPORADAS WHERE ID_EMPRESA=@ID_EMPRESA AND ACTIVO=1;`),
     pool.request().input('ID_EMPRESA', sql.Int, idEmpresa).query(`SELECT CODIGO_ANO, DETALLE_ANO FROM dbo.MAESTRO_ANOS WHERE ID_EMPRESA=@ID_EMPRESA AND ACTIVO=1;`),
     pool.request().query(`SELECT CODIGO, NVA_RAZON_SOCIAL FROM dbo.MAESTRO_PROVEEDORES WHERE ACTIVO=1;`),
-    request.query(`SELECT UPPER(LTRIM(RTRIM(P.CODIGO_ALFA))) CODIGO_ALFA, MAX(P.CODIGO_GRUPO) CODIGO_GRUPO, MAX(P.CODIGO_SUBGRUPO) CODIGO_SUBGRUPO, MAX(P.CODIGO_LINEA) CODIGO_LINEA FROM dbo.PRODUCTOS P INNER JOIN OPENJSON(@CODIGOS_JSON) J ON UPPER(LTRIM(RTRIM(P.CODIGO_ALFA)))=UPPER(J.[value]) WHERE P.ID_EMPRESA=@ID_EMPRESA GROUP BY UPPER(LTRIM(RTRIM(P.CODIGO_ALFA)));`)
+    request.query(`SELECT UPPER(LTRIM(RTRIM(P.CODIGO_ALFA))) CODIGO_ALFA, MAX(CONVERT(VARCHAR(30), P.CODIGO)) CODIGO_ERP, MAX(P.CODIGO_GRUPO) CODIGO_GRUPO, MAX(P.CODIGO_SUBGRUPO) CODIGO_SUBGRUPO, MAX(P.CODIGO_LINEA) CODIGO_LINEA FROM dbo.PRODUCTOS P INNER JOIN OPENJSON(@CODIGOS_JSON) J ON UPPER(LTRIM(RTRIM(P.CODIGO_ALFA)))=UPPER(J.[value]) WHERE P.ID_EMPRESA=@ID_EMPRESA GROUP BY UPPER(LTRIM(RTRIM(P.CODIGO_ALFA)));`)
   ]);
   return {
     modelos: modelos.recordset, marcas: marcas.recordset, rubros: rubros.recordset,
@@ -343,6 +343,7 @@ async function confirmarReorden({ idEmpresa, nombreArchivo, archivoBase64, usuar
   const { buscarDeporte } = require('../repositories/altas.repository');
   const deportes = new Map();
   let fichasErp;
+  let modulosStock;
 
   for (const fila of unicos.values()) {
     const motivos = [];
@@ -356,7 +357,15 @@ async function confirmarReorden({ idEmpresa, nombreArchivo, archivoBase64, usuar
     if (!modelo) motivos.push('MODELO_NO_ENCONTRADO');
     const proveedor = buscarProveedor(fila.proveedor, catalogos.proveedores);
     if (!proveedor) motivos.push('PROVEEDOR_NO_RECONOCIDO');
-    const clasificacion = datos.clasificacion;
+    let clasificacion = datos.clasificacion;
+    let moduloStock;
+    if (!sexoPorClasificacion[clasificacion] && Number(idEmpresa) === 1 && atributos?.CODIGO_ERP) {
+      modulosStock ||= require('./productosErpSync.service').obtenerModulosStockVicbor();
+      moduloStock = (await modulosStock).get(`${fila.codigoAlfa}|${texto(atributos.CODIGO_ERP)}`);
+      if (moduloStock?.curva === datos.curva && sexoPorClasificacion[moduloStock.clasificacion]) {
+        clasificacion = moduloStock.clasificacion;
+      }
+    }
     if (!sexoPorClasificacion[clasificacion]) motivos.push(`CLASIFICACION_${clasificacion || 'VACIA'}_NO_CONFIGURADA`);
     const marca = marcas.get(normalizar(modelo?.MARCA_MODELO));
     if (!marca) motivos.push('MARCA_NO_ENCONTRADA');
@@ -403,7 +412,7 @@ async function confirmarReorden({ idEmpresa, nombreArchivo, archivoBase64, usuar
         .filter(Boolean),
       usuario
     };
-    if (datos.historico && catalogos.existentes.has(fila.codigoAlfa)) {
+    if ((datos.historico || clasificacion !== datos.clasificacion) && catalogos.existentes.has(fila.codigoAlfa)) {
       require('./altas.service').conservarModuloHistorico(producto, fila.codigoAlfa);
     }
     grupos.get(clave).productos.push(producto);

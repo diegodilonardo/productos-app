@@ -597,8 +597,8 @@ async function obtenerModulosStockVicbor() {
       const contenido = await fs.promises.readFile(stock.rutaLocal, 'latin1');
       const modulos = new Map();
       for (const fila of contenido.split(/\r?\n/)) {
-        const [alfa, erp, , , , , , , , curva, , nivel] = fila.split('|').map(texto);
-        if (nivel === '950' && alfa && erp && curva) modulos.set(`${alfa}|${erp}`, curva);
+        const [alfa, erp, , clasificacion, , , , , , curva, , nivel] = fila.split('|').map(texto);
+        if (nivel === '950' && alfa && erp && curva) modulos.set(`${alfa}|${erp}`, { curva, clasificacion });
       }
       return modulos;
     } finally {

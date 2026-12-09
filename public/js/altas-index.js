@@ -265,7 +265,8 @@ async function confirmarReordenAlta() {
     document.getElementById('previewReordenAlta').innerHTML = `
       <h3 class="h6">Borradores creados</h3>
       <div class="list-group">${resultado.altas.map(alta => `<a class="list-group-item list-group-item-action d-flex justify-content-between" href="/altas/${alta.idAlta}/productos"><span><strong>${escapar(alta.codigoAlta)}</strong><br><small>${alta.cantidadModulos} módulos · ${alta.cantidadDetalles} productos · ${alta.imagenesRecuperadas || 0} imágenes recuperadas · ${alta.imagenesPendientes || 0} pendientes${alta.errorImagenes ? ` · Error de imágenes: ${escapar(alta.errorImagenes)}` : ''}</small></span><span class="badge text-bg-warning align-self-center">${escapar(alta.estado || 'BORRADOR')}</span></a>`).join('')}</div>
-      ${(resultado.fallidas || []).length ? `<h3 class="h6 mt-3 text-danger">Grupos no creados</h3><ul class="small">${resultado.fallidas.map(item => `<li>${escapar(item.codigoAno)}/${escapar(item.codigoTemporada)} (${item.cantidadModulos} módulos): ${escapar(item.motivo)}</li>`).join('')}</ul>` : ''}`;
+      ${(resultado.fallidas || []).length ? `<h3 class="h6 mt-3 text-danger">Grupos no creados</h3><ul class="small">${resultado.fallidas.map(item => `<li>${escapar(item.codigoAno)}/${escapar(item.codigoTemporada)} (${item.cantidadModulos} módulos): ${escapar(item.motivo)}</li>`).join('')}</ul>` : ''}
+      ${(resultado.rechazados || []).length ? `<h3 class="h6 mt-3 text-danger">Módulos pendientes</h3><ul class="small">${resultado.rechazados.map(item => `<li>Fila ${escapar(item.numeroFila)} · <strong>${escapar(item.codigoAlfa)}</strong> · ${item.motivos.map(escapar).join(', ')}</li>`).join('')}</ul>` : ''}`;
     boton.classList.add('d-none');
     await cargarAltas();
   } catch (error) {

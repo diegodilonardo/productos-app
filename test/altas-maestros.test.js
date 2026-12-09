@@ -464,7 +464,23 @@ test('continúa después del mayor correlativo de la licencia aunque existan hue
   finally { repository.listarModelosParaSugerencia = original; }
 });
 
-test('Talleres conserva CA y continúa el correlativo alfanumérico T###', async () => {
+test('Newells conserva el prefijo NOB y continúa del 009 al 010', async () => {
+  const original = repository.listarModelosParaSugerencia;
+  const serie = { MARCA: 'ATOMIK', RUBRO: 'INDUMENTARIA', LICENCIA: 'NEWELLS OLD BOYS' };
+  repository.listarModelosParaSugerencia = async () => [
+    { ...serie, CODIGO: 'NOB009' },
+    { ...serie, CODIGO: 'NOB00A', REUTILIZABLE: true },
+    { ...serie, CODIGO: 'NOB00B' },
+    { ...serie, RUBRO: 'CALZADO', CODIGO: 'NB0100' },
+  ];
+  try {
+    assert.equal(await service.sugerirCodigoModelo(1, {
+      marca: serie.MARCA, rubro: serie.RUBRO, licencia: serie.LICENCIA,
+    }), 'NOB010');
+  } finally { repository.listarModelosParaSugerencia = original; }
+});
+
+test('Talleres conserva CAT y continúa el correlativo numérico', async () => {
   const original = repository.listarModelosParaSugerencia;
   repository.listarModelosParaSugerencia = async () => [
     { CODIGO: 'CAT001', MARCA: 'ATOMIK', RUBRO: 'INDUMENTARIA', LICENCIA: 'TALLERES' },

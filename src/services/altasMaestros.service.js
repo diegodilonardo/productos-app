@@ -180,6 +180,13 @@ async function sugerirCodigoModelo(idEmpresa, filtros) {
   );
   const referenciasRubro = referenciasLicencia.filter(x => normalizar(x.RUBRO) === rubro);
   const referencias = referenciasRubro.length ? referenciasRubro : referenciasLicencia;
+  const patronSerieLicencia = /^([A-Z][A-Z0-9]{1,2}?)(\d{3,4})$/;
+  const prefijosVigentes = referencias.map(item => normalizar(item.CODIGO))
+    .filter(codigo => codigo.length === largos.MODELO)
+    .map(codigo => codigo.match(patronSerieLicencia)?.[1]).filter(Boolean);
+  const prefijoHistorico = prefijosVigentes.sort((a, b) =>
+    prefijosVigentes.filter(x => x === b).length - prefijosVigentes.filter(x => x === a).length
+  )[0];
   const codigoAnulado = anuladosDisponibles.find(item => {
     if (normalizar(item.MARCA) !== marca || normalizar(item.RUBRO) !== rubro) return false;
     if (normalizarLicencia(item.LICENCIA) !== licencia || ocupados.has(normalizar(item.CODIGO))) return false;
@@ -190,10 +197,9 @@ async function sugerirCodigoModelo(idEmpresa, filtros) {
       if (serieConfirmada) {
         return new RegExp(`^${serieConfirmada.prefijo}\\d{${serieConfirmada.largoCorrelativo}}$`).test(codigoAnuladoNormalizado);
       }
-      const prefijosVigentes = referencias
-        .map(x => normalizar(x.CODIGO).slice(0, 2))
-        .filter(x => /^[A-Z]{2}$/.test(x));
-      return !prefijosVigentes.length || prefijosVigentes.includes(codigoAnuladoNormalizado.slice(0, 2));
+      const prefijoAnulado = codigoAnuladoNormalizado.match(patronSerieLicencia)?.[1];
+      return codigoAnuladoNormalizado.length === largos.MODELO && Boolean(prefijoAnulado) &&
+        (!prefijoHistorico || prefijoAnulado === prefijoHistorico);
     }
     try {
       const datos = JSON.parse(item.DATOS_JSON || '{}');
@@ -211,23 +217,20 @@ async function sugerirCodigoModelo(idEmpresa, filtros) {
   let prefijo;
   let largoCorrelativo = 4;
   let ultimoConfirmado = -1;
-  let correlativoSoloNumerico = false;
   let codigosParaCorrelativo = [...ocupados];
   if (nuevaLicencia) {
     if (modelosVigentes.some(x => normalizar(x.CODIGO).startsWith(prefijoNuevo))) throw Object.assign(new Error(`Los primeros caracteres ${prefijoNuevo} ya están utilizados por otra licencia.`), { status: 409 });
     prefijo = prefijoNuevo;
     largoCorrelativo = largos.MODELO - prefijo.length;
-    correlativoSoloNumerico = true;
   } else {
     const mismaLicencia = modelosVigentes.filter(x => normalizarLicencia(x.LICENCIA) === licencia);
     if (licencia === 'SIN LICENCIA') {
       const serieConfirmada = marca === 'ATOMIK' ? seriesModeloSinLicencia[`${rubro}|${disciplina}`] : null;
-      if (serieConfirmada) { ({ prefijo, largoCorrelativo, ultimoConfirmado } = serieConfirmada); correlativoSoloNumerico = true; }
+      if (serieConfirmada) { ({ prefijo, largoCorrelativo, ultimoConfirmado } = serieConfirmada); }
       else if (marca === 'ATOMIK' && rubro === 'INDUMENTARIA' && disciplina !== 'SIN DISCIPLINA') {
         if (!/^[A-Z0-9]{2}$/.test(prefijoDisciplina)) throw Object.assign(new Error('Para esa disciplina indique los 2 caracteres de su numeración.'), { status: 400 });
         prefijo = prefijoDisciplina;
         largoCorrelativo = 4;
-        correlativoSoloNumerico = true;
       }
       else {
         const referenciaRubro = mismaLicencia.filter(x => normalizar(x.MARCA) === marca && normalizar(x.RUBRO) === rubro);
@@ -246,22 +249,21 @@ async function sugerirCodigoModelo(idEmpresa, filtros) {
       }
     } else {
       const serieConfirmada = serieLicenciada;
-      if (serieConfirmada) { ({ prefijo, largoCorrelativo, ultimoConfirmado } = serieConfirmada); correlativoSoloNumerico = true; }
+      if (serieConfirmada) { ({ prefijo, largoCorrelativo, ultimoConfirmado } = serieConfirmada); }
       else {
         const referencia = referencias;
         codigosParaCorrelativo = referencia.map(x => normalizar(x.CODIGO));
-        const prefijosValidos = referencia.map(x => normalizar(x.CODIGO).slice(0, 2)).filter(x => /^[A-Z]{2}$/.test(x));
-        prefijo = prefijosValidos.sort((a, b) => prefijosValidos.filter(x => x === b).length - prefijosValidos.filter(x => x === a).length)[0];
-        if (!prefijo) throw Object.assign(new Error('No se encontró la serie de dos letras de esa licencia. Regístrela como licencia nueva.'), { status: 409 });
+        prefijo = prefijoHistorico;
+        if (!prefijo) throw Object.assign(new Error('No se encontró una serie con correlativo numérico para esa licencia.'), { status: 409 });
+        largoCorrelativo = largos.MODELO - prefijo.length;
       }
     }
   }
-  const patron = new RegExp(`^${prefijo}(${correlativoSoloNumerico ? '\\d' : '[A-Z0-9]'}{${largoCorrelativo}})$`);
+  const patron = new RegExp(`^${prefijo}(\\d{${largoCorrelativo}})$`);
   const sufijos = codigosParaCorrelativo.map(codigo => codigo.match(patron)?.[1]).filter(Boolean);
-  const baseCorrelativo = !correlativoSoloNumerico && sufijos.some(sufijo => /[A-Z]/.test(sufijo)) ? 36 : 10;
-  const mayor = sufijos.reduce((maximo, sufijo) => Math.max(maximo, Number.parseInt(sufijo, baseCorrelativo)), ultimoConfirmado);
-  for (let numero = Math.max(0, mayor + 1); numero < baseCorrelativo ** largoCorrelativo; numero += 1) {
-    const sufijo = baseCorrelativo === 36 ? codigoBase36(numero, largoCorrelativo) : String(numero).padStart(largoCorrelativo, '0');
+  const mayor = sufijos.reduce((maximo, sufijo) => Math.max(maximo, Number(sufijo)), ultimoConfirmado);
+  for (let numero = Math.max(0, mayor + 1); numero < 10 ** largoCorrelativo; numero += 1) {
+    const sufijo = String(numero).padStart(largoCorrelativo, '0');
     const codigo = prefijo + sufijo;
     if (!ocupados.has(codigo)) return codigo;
   }

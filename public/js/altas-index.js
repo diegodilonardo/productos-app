@@ -297,12 +297,15 @@ function pintarPreviewReorden(resultado) {
     </div></div>`).join('');
   const errores = (resultado.errores || []).map(e => `<li>Fila ${e.fila}: <strong>${escapar(e.codigoAlfa)}</strong> — ${escapar(e.mensaje)}</li>`).join('');
   const advertencias = (resultado.advertencias || []).slice(0, 50).map(m => `<li>${escapar(m)}</li>`).join('');
-  const sinAtributos = (resultado.altas || []).flatMap(alta => (alta.modulosSinAtributos || []).map(codigo => `<li><strong>${escapar(codigo)}</strong> — ${escapar(alta.ano)} / ${escapar(alta.temporada)} / ${escapar(alta.marca)}</li>`)).join('');
+  const sinAtributos = (resultado.altas || []).flatMap(alta => (alta.detalleAtributosFaltantes || []).map(item =>
+    `<li>Fila ${escapar(item.fila)} · <strong>${escapar(item.codigoAlfa)}</strong> · ${escapar(alta.ano)} / ${escapar(alta.temporada)} / ${escapar(alta.marca)}<br>
+    <span class="text-danger">${item.productoEnMaestro ? 'Campos faltantes' : 'Código no encontrado en el maestro sincronizado. Campos requeridos'}: ${item.camposFaltantes.map(escapar).join(', ')}</span></li>`
+  )).join('');
   contenedor.innerHTML = `
     <div class="row g-2 mb-3">${metricas.map(([etiqueta, valor]) => `<div class="col-6 col-md-3"><div class="border rounded p-2 h-100"><div class="small text-secondary">${etiqueta}</div><div class="h5 mb-0">${Number(valor || 0).toLocaleString('es-AR')}</div></div></div>`).join('')}</div>
     <h3 class="h6">Altas propuestas</h3>${tarjetas || '<div class="text-secondary">No hay Altas para proponer.</div>'}
     ${errores ? `<details class="mt-3"><summary class="text-danger fw-semibold">Códigos sin relación (${resultado.errores.length})</summary><ul class="small mt-2">${errores}</ul></details>` : ''}
-    ${sinAtributos ? `<details class="mt-2"><summary class="text-danger fw-semibold">Módulos pendientes de atributos (${r.modulosSinAtributos})</summary><ul class="small mt-2">${sinAtributos}</ul></details>` : ''}
+    ${sinAtributos ? `<details class="mt-2" open><summary class="text-danger fw-semibold">Módulos pendientes de atributos (${r.modulosSinAtributos})</summary><p class="small mt-2 mb-1">Completá los campos indicados en el maestro de productos de la empresa, sincronizalo y volvé a analizar el archivo.</p><ul class="small mb-0">${sinAtributos}</ul></details>` : ''}
     ${advertencias ? `<details class="mt-2"><summary class="text-warning fw-semibold">Advertencias (${resultado.advertencias.length})</summary><ul class="small mt-2">${advertencias}</ul></details>` : ''}`;
   contenedor.classList.remove('d-none');
   const generables = Number(r.modulosUnicos || 0) - Number(r.modulosSinRelacion || 0) - Number(r.modulosSinAtributos || 0);

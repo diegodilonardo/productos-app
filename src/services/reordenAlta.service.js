@@ -254,12 +254,18 @@ function construirPreview(filas, relaciones, catalogos) {
       codigoRubro: datos.rubro, rubro: rubro?.DETALLE_RUBRO || modelo?.RUBRO_MODELO || datos.rubro,
       codigoMarca: marca?.CODIGO_MARCA || null, marca: marca?.DETALLE_MARCA || modelo?.MARCA_MODELO || 'SIN IDENTIFICAR',
       licencia, tipoProducto: 'MODULO', cantidadModulos: 0, cantidadPrimeras: 0,
-      cantidadSegundas: 0, excepciones: 0, proveedores: new Map(), codigos: new Set(), primerasCodigos: new Set(), segundasCodigos: new Set(), modulosSinAtributos: []
+      cantidadSegundas: 0, excepciones: 0, proveedores: new Map(), codigos: new Set(), primerasCodigos: new Set(), segundasCodigos: new Set(), modulosSinAtributos: [], detalleAtributosFaltantes: []
     });
     const grupo = grupos.get(clave);
     const atributosModulo = catalogos.atributosProductos?.get(fila.codigoAlfa);
-    if (!texto(atributosModulo?.CODIGO_GRUPO) || !texto(atributosModulo?.CODIGO_SUBGRUPO) || !texto(atributosModulo?.CODIGO_LINEA)) {
+    const camposFaltantes = ['CODIGO_GRUPO', 'CODIGO_SUBGRUPO', 'CODIGO_LINEA']
+      .filter(campo => !texto(atributosModulo?.[campo]));
+    if (camposFaltantes.length) {
       grupo.modulosSinAtributos.push(fila.codigoAlfa);
+      grupo.detalleAtributosFaltantes.push({
+        codigoAlfa: fila.codigoAlfa, fila: fila.numeroFila, camposFaltantes,
+        productoEnMaestro: Boolean(atributosModulo),
+      });
     }
     grupo.cantidadModulos += 1;
     grupo.codigos.add(fila.codigoAlfa);
@@ -334,6 +340,9 @@ async function confirmarReorden({ idEmpresa, nombreArchivo, archivoBase64, usuar
   const grupos = new Map();
   const rechazados = [];
   const sexoPorClasificacion = { '6': 'FEM', '7': 'MAS', '8': 'UNI' };
+  const { buscarDeporte } = require('../repositories/altas.repository');
+  const deportes = new Map();
+  let fichasErp;
 
   for (const fila of unicos.values()) {
     const motivos = [];
@@ -355,6 +364,21 @@ async function confirmarReorden({ idEmpresa, nombreArchivo, archivoBase64, usuar
       rechazados.push({ numeroFila: fila.numeroFila, codigoAlfa: fila.codigoAlfa, motivos });
       continue;
     }
+    fichasErp ||= require('./productosErpSync.service').cargarFichasVariantes(idEmpresa).catch(error => {
+      console.warn(`[REORDEN] No se pudo leer la ficha de productos ERP: ${error.message}`);
+      return new Map();
+    });
+    const codigoDeporte = normalizar((await fichasErp).get(fila.codigoAlfa)?.CODIGO_DEPORTE) ||
+      (Number(idEmpresa) === 1 && normalizar(modelo.MARCA_MODELO) === 'ATOMIK' &&
+        normalizar(modelo.CODIGO_MODELO) === '131584' ? 'TRN' : 'N/A');
+    if (!deportes.has(codigoDeporte)) deportes.set(codigoDeporte, buscarDeporte(codigoDeporte, idEmpresa));
+    if (!await deportes.get(codigoDeporte)) {
+      rechazados.push({
+        numeroFila: fila.numeroFila, codigoAlfa: fila.codigoAlfa,
+        motivos: [`Modelo ${modelo.CODIGO_MODELO}: deporte ${codigoDeporte} inexistente o inactivo en el maestro`],
+      });
+      continue;
+    }
     const clave = [datos.ano, datos.temporada, datos.rubro, marca.CODIGO_MARCA, texto(modelo.LICENCIA) || 'SIN LICENCIA'].join('|');
     if (!grupos.has(clave)) grupos.set(clave, {
       cabecera: { codigoMarca: marca.CODIGO_MARCA, codigoRubro: datos.rubro, tipoProducto: 'MODULO', codigoTemporada: datos.temporada, codigoAno: datos.ano },
@@ -366,7 +390,7 @@ async function confirmarReorden({ idEmpresa, nombreArchivo, archivoBase64, usuar
       codigoGrupo: atributos.CODIGO_GRUPO,
       codigoSubgrupo: atributos.CODIGO_SUBGRUPO,
       codigoLinea: atributos.CODIGO_LINEA,
-      codigoDeporte: 'N/A',
+      codigoDeporte,
       codigoEdad: '6',
       sexo: sexoPorClasificacion[clasificacion],
       codigoPais: '58',
@@ -386,7 +410,8 @@ async function confirmarReorden({ idEmpresa, nombreArchivo, archivoBase64, usuar
   }
 
   if (!grupos.size) {
-    throw new Error('Ningún módulo posee la información completa para crear un borrador.');
+    const detalle = rechazados.slice(0, 6).map(fila => `Fila ${fila.numeroFila} · ${fila.codigoAlfa}: ${fila.motivos.join(', ')}`).join(' | ');
+    throw new Error(`Ningún módulo posee la información completa para crear un borrador.${detalle ? ` ${detalle}` : ''}`);
   }
 
   const altasService = require('./altas.service');

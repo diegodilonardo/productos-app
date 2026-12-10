@@ -1755,6 +1755,11 @@ async function prepararDetalleProducto(
         );
     }
 
+    if (datosEntrada.licenciaOrigenReorden !== undefined &&
+        normalizarLicenciaSeguridad(datosEntrada.licenciaOrigenReorden) !== normalizarLicenciaSeguridad(modelo.LICENCIA)) {
+        throw new Error('La licencia actual del modelo difiere de la licencia del reorden.');
+    }
+
     validarAlcanceAlta(
         contextoUsuario,
         alta,

@@ -218,6 +218,40 @@ function buscarProveedor(alias, proveedores) {
     || proveedores.find(item => normalizar(item.NVA_RAZON_SOCIAL).includes(buscado) || buscado.includes(normalizar(item.NVA_RAZON_SOCIAL)));
 }
 
+function licenciaReorden(valor) {
+  return normalizar(valor) === 'SINLICENCIA' ? '' : normalizar(valor);
+}
+
+function resolverModeloReorden(datos, ficha, catalogos, rubro) {
+  const marcaOrigen = normalizar(ficha?.CODIGO_MARCA);
+  const marca = catalogos.marcas.find(item =>
+    [item.CODIGO_MARCA, item.DETALLE_MARCA].some(valor => normalizar(valor) === marcaOrigen)
+  );
+  const codigos = texto(ficha?.CODIGO_MODELO)
+    ? [ficha.CODIGO_MODELO]
+    : [datos.modeloCrudo, datos.modeloAlternativo];
+  const candidatos = catalogos.modelos.filter(item =>
+    codigos.some(codigo => normalizar(codigo) === normalizar(item.CODIGO_MODELO)) &&
+    (!rubro || normalizar(item.RUBRO_MODELO) === normalizar(rubro.DETALLE_RUBRO)) &&
+    (!marcaOrigen || (marca && normalizar(item.MARCA_MODELO) === normalizar(marca.DETALLE_MARCA)))
+  );
+  if (candidatos.length !== 1) {
+    return { sinModelo: candidatos.length === 0, error: candidatos.length ? 'Modelo ambiguo en el maestro. Verificá la marca y el rubro de origen.' : 'Modelo no encontrado para la marca y el rubro de origen.' };
+  }
+
+  const modelo = candidatos[0];
+  if (ficha?.LICENCIA != null && licenciaReorden(ficha.LICENCIA) !== licenciaReorden(modelo.LICENCIA)) {
+    return { error: `La licencia de origen (${texto(ficha.LICENCIA) || 'SIN LICENCIA'}) difiere de la del maestro (${texto(modelo.LICENCIA) || 'SIN LICENCIA'}).` };
+  }
+  return { modelo };
+}
+
+async function cargarFichasReorden(idEmpresa) {
+  return require('./productosErpSync.service').cargarFichasVariantes(idEmpresa).catch(error => {
+    console.warn(`[REORDEN] No se pudo leer la ficha de productos ERP: ${error.message}`);
+    return new Map();
+  });
+}
 function construirPreview(filas, relaciones, catalogos, tipoProducto = 'MODULO') {
   const sueltos = tipoProducto === 'PAR_SUELTO';
   const unicos = new Map();
@@ -230,8 +264,6 @@ function construirPreview(filas, relaciones, catalogos, tipoProducto = 'MODULO')
   const segundasUnicas = new Set();
   let excepciones = 0;
 
-  const modeloPorCodigo = new Map();
-  for (const modelo of catalogos.modelos) modeloPorCodigo.set(normalizar(modelo.CODIGO_MODELO), modelo);
   const marcas = new Map(catalogos.marcas.map(item => [normalizar(item.DETALLE_MARCA), item]));
   const rubros = new Map(catalogos.rubros.map(item => [texto(item.CODIGO_RUBRO), item]));
   const temporadas = new Map(catalogos.temporadas.map(item => [texto(item.CODIGO_TEMPORADA), item]));
@@ -245,16 +277,21 @@ function construirPreview(filas, relaciones, catalogos, tipoProducto = 'MODULO')
       continue;
     }
     const datos = datosCodigoAlfa(fila.codigoAlfa);
-    const modelo = modeloPorCodigo.get(normalizar(datos.modeloCrudo)) || modeloPorCodigo.get(normalizar(datos.modeloAlternativo));
+    const rubro = rubros.get(datos.rubro);
+    const fichaErp = catalogos.fichasErp?.get(fila.codigoAlfa);
+    const { modelo, error: errorModelo, sinModelo } = resolverModeloReorden(datos, fichaErp, catalogos, rubro);
+    if (errorModelo && (!sinModelo || fichaErp)) {
+      errores.push({ fila: fila.numeroFila, codigoAlfa: fila.codigoAlfa, mensaje: errorModelo });
+      continue;
+    }
     const proveedor = buscarProveedor(fila.proveedor, catalogos.proveedores);
-    if (!modelo) advertencias.push(`${fila.codigoAlfa}: no se encontró el modelo ${datos.modeloAlternativo || datos.modeloCrudo} en el maestro activo.`);
+    if (errorModelo) advertencias.push(`${fila.codigoAlfa}: ${errorModelo}`);
     if (!proveedor) advertencias.push(`${fila.codigoAlfa}: proveedor "${fila.proveedor || 'sin informar'}" no reconocido.`);
     const marca = marcas.get(normalizar(modelo?.MARCA_MODELO));
-    const rubro = rubros.get(datos.rubro);
     const temporada = temporadas.get(datos.temporada);
     const ano = anos.get(datos.ano);
     const licencia = texto(modelo?.LICENCIA) || 'SIN LICENCIA';
-    const clave = [datos.ano, datos.temporada, datos.rubro, marca?.CODIGO_MARCA || modelo?.MARCA_MODELO || '?', licencia].join('|');
+    const clave = [datos.ano, datos.temporada, datos.rubro, marca?.CODIGO_MARCA || modelo?.MARCA_MODELO || '?', licenciaReorden(licencia)].join('|');
     if (!grupos.has(clave)) grupos.set(clave, {
       clave, codigoAno: datos.ano, ano: ano?.DETALLE_ANO || (/^\d{2}$/.test(datos.ano) ? `20${datos.ano}` : datos.ano),
       codigoTemporada: datos.temporada, temporada: temporada?.DETALLE_TEMPORADA || datos.temporada,
@@ -351,6 +388,7 @@ async function simularReorden({ idEmpresa, nombreArchivo, archivoBase64, tipoPro
     }
   }
   const catalogos = await cargarCatalogos(idEmpresa, [...codigosPrevios]);
+  catalogos.fichasErp = await cargarFichasReorden(idEmpresa);
   if (sueltos && Number(idEmpresa) === 1) catalogos.modulosStock = await require('./productosErpSync.service').obtenerModulosStockVicbor();
   return construirPreview(filas, relaciones, catalogos, tipoProducto);
 }
@@ -372,10 +410,9 @@ async function confirmarReorden({ idEmpresa, nombreArchivo, archivoBase64, usuar
     }
   }
   const catalogos = await cargarCatalogos(idEmpresa, [...codigos]);
+  catalogos.fichasErp = await cargarFichasReorden(idEmpresa);
   if (sueltos && Number(idEmpresa) === 1) catalogos.modulosStock = await require('./productosErpSync.service').obtenerModulosStockVicbor();
   const preview = construirPreview(filas, relaciones, catalogos, tipoProducto);
-  const modelos = new Map();
-  for (const modelo of catalogos.modelos) modelos.set(normalizar(modelo.CODIGO_MODELO), modelo);
   const marcas = new Map(catalogos.marcas.map(item => [normalizar(item.DETALLE_MARCA), item]));
   const unicos = new Map();
   for (const fila of filas) if (!unicos.has(fila.codigoAlfa)) unicos.set(fila.codigoAlfa, fila);
@@ -385,7 +422,7 @@ async function confirmarReorden({ idEmpresa, nombreArchivo, archivoBase64, usuar
   const { buscarDeporte } = require('../repositories/altas.repository');
   const deportes = new Map();
   const talles = new Map();
-  let fichasErp;
+  const rubros = new Map(catalogos.rubros.map(item => [texto(item.CODIGO_RUBRO), item]));
   let modulosStock;
 
   for (const fila of unicos.values()) {
@@ -397,8 +434,9 @@ async function confirmarReorden({ idEmpresa, nombreArchivo, archivoBase64, usuar
     if (!texto(atributos?.CODIGO_SUBGRUPO)) motivos.push('SIN_SUBGRUPO');
     if (!texto(atributos?.CODIGO_LINEA)) motivos.push('SIN_LINEA');
     const datos = datosCodigoAlfa(fila.codigoAlfa);
-    const modelo = modelos.get(normalizar(datos.modeloCrudo)) || modelos.get(normalizar(datos.modeloAlternativo));
-    if (!modelo) motivos.push('MODELO_NO_ENCONTRADO');
+    const fichaErp = catalogos.fichasErp.get(fila.codigoAlfa);
+    const { modelo, error: errorModelo } = resolverModeloReorden(datos, fichaErp, catalogos, rubros.get(datos.rubro));
+    if (errorModelo) motivos.push(errorModelo);
     const proveedor = buscarProveedor(fila.proveedor, catalogos.proveedores);
     if (!proveedor) motivos.push('PROVEEDOR_NO_RECONOCIDO');
     let clasificacion = datos.clasificacion;
@@ -417,11 +455,6 @@ async function confirmarReorden({ idEmpresa, nombreArchivo, archivoBase64, usuar
       rechazados.push({ numeroFila: fila.numeroFila, codigoAlfa: fila.codigoAlfa, motivos });
       continue;
     }
-    fichasErp ||= require('./productosErpSync.service').cargarFichasVariantes(idEmpresa).catch(error => {
-      console.warn(`[REORDEN] No se pudo leer la ficha de productos ERP: ${error.message}`);
-      return new Map();
-    });
-    const fichaErp = (await fichasErp).get(fila.codigoAlfa);
     const codigoDeporte = texto(fichaErp?.CODIGO_DEPORTE).toUpperCase() || fila.codigoDeporte ||
       (Number(idEmpresa) === 1 && normalizar(modelo.MARCA_MODELO) === 'ATOMIK' &&
         normalizar(modelo.CODIGO_MODELO) === '131584' ? 'TRN' : 'N/A');
@@ -451,13 +484,14 @@ async function confirmarReorden({ idEmpresa, nombreArchivo, archivoBase64, usuar
         continue;
       }
     }
-    const clave = [datos.ano, datos.temporada, datos.rubro, marca.CODIGO_MARCA, texto(modelo.LICENCIA) || 'SIN LICENCIA'].join('|');
+    const clave = [datos.ano, datos.temporada, datos.rubro, marca.CODIGO_MARCA, licenciaReorden(modelo.LICENCIA)].join('|');
     if (!grupos.has(clave)) grupos.set(clave, {
       cabecera: { codigoMarca: marca.CODIGO_MARCA, codigoRubro: datos.rubro, tipoProducto, codigoTemporada: datos.temporada, codigoAno: datos.ano },
       productos: []
     });
     const producto = {
       codigoModelo: modelo.CODIGO_MODELO,
+      licenciaOrigenReorden: modelo.LICENCIA || 'SIN LICENCIA',
       codigoProveedor: proveedor.CODIGO,
       codigoGrupo: atributos.CODIGO_GRUPO,
       codigoSubgrupo: atributos.CODIGO_SUBGRUPO,

@@ -294,7 +294,7 @@ function pintarPreviewReorden(resultado) {
   const tipo = sueltos ? 'sueltos' : 'módulos';
   const metricas = [
     ['Filas', r.filasArchivo], [sueltos ? 'Sueltos únicos' : 'Módulos únicos', r.modulosUnicos], ['Duplicadas', r.filasDuplicadas],
-    [sueltos ? 'Códigos reconocidos' : 'Con relación', r.modulosEncontrados], [sueltos ? 'Códigos rechazados' : 'Sin relación', r.modulosSinRelacion], ['Sin atributos', r.modulosSinAtributos], ['Altas propuestas', r.altasPropuestas],
+    [sueltos ? 'Códigos reconocidos' : 'Con relación', r.modulosEncontrados], [sueltos ? 'Códigos rechazados' : 'Códigos rechazados', r.modulosSinRelacion], ['Sin atributos', r.modulosSinAtributos], ['Altas propuestas', r.altasPropuestas],
     ['Productos existentes', r.productosExistentes], ['A reemitir', r.productosAReemitir]
   ];
   const tarjetas = (resultado.altas || []).map(alta => `
@@ -317,7 +317,7 @@ function pintarPreviewReorden(resultado) {
   contenedor.innerHTML = `
     <div class="row g-2 mb-3">${metricas.map(([etiqueta, valor]) => `<div class="col-6 col-md-3"><div class="border rounded p-2 h-100"><div class="small text-secondary">${etiqueta}</div><div class="h5 mb-0">${Number(valor || 0).toLocaleString('es-AR')}</div></div></div>`).join('')}</div>
     <h3 class="h6">Altas propuestas</h3>${tarjetas || '<div class="text-secondary">No hay Altas para proponer.</div>'}
-    ${errores ? `<details class="mt-3"><summary class="text-danger fw-semibold">${sueltos ? 'Códigos rechazados' : 'Códigos sin relación'} (${resultado.errores.length})</summary><ul class="small mt-2">${errores}</ul></details>` : ''}
+    ${errores ? `<details class="mt-3"><summary class="text-danger fw-semibold">${sueltos ? 'Códigos rechazados' : 'Códigos rechazados'} (${resultado.errores.length})</summary><ul class="small mt-2">${errores}</ul></details>` : ''}
     ${sinAtributos ? `<details class="mt-2" open><summary class="text-danger fw-semibold">Productos pendientes de atributos (${r.modulosSinAtributos})</summary><p class="small mt-2 mb-1">Completá los campos indicados en el maestro de productos de la empresa, sincronizalo y volvé a analizar el archivo.</p><ul class="small mb-0">${sinAtributos}</ul></details>` : ''}
     ${advertencias ? `<details class="mt-2"><summary class="text-warning fw-semibold">Advertencias (${resultado.advertencias.length})</summary><ul class="small mt-2">${advertencias}</ul></details>` : ''}`;
   contenedor.classList.remove('d-none');

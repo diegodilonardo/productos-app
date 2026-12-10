@@ -187,6 +187,23 @@ async function cargarRelaciones(idEmpresa, { sinFallback = false } = {}) {
   return relacionesDesdeTexto(contenido);
 }
 
+const atributosComerciales = [
+  ['CODIGO_GRUPO', 'buscarGrupo'],
+  ['CODIGO_SUBGRUPO', 'buscarSubgrupo'],
+  ['CODIGO_LINEA', 'buscarLinea']
+];
+
+function erroresAtributos(atributos, activos) {
+  return atributosComerciales.flatMap(([campo]) => {
+    const codigo = texto(atributos?.[campo]);
+    if (!codigo) return [`${campo} faltante`];
+    if (activos && !activos.get(campo).has(codigo)) {
+      return [`${campo} ${codigo} inexistente o inactivo`];
+    }
+    return [];
+  });
+}
+
 async function cargarCatalogos(idEmpresa, codigos) {
   const pool = await getConnection();
   const request = pool.request()
@@ -201,7 +218,18 @@ async function cargarCatalogos(idEmpresa, codigos) {
     pool.request().query(`SELECT CODIGO, NVA_RAZON_SOCIAL FROM dbo.MAESTRO_PROVEEDORES WHERE ACTIVO=1;`),
     request.query(`SELECT UPPER(LTRIM(RTRIM(P.CODIGO_ALFA))) CODIGO_ALFA, MAX(CONVERT(VARCHAR(30), P.CODIGO)) CODIGO_ERP, MAX(P.CODIGO_GRUPO) CODIGO_GRUPO, MAX(P.CODIGO_SUBGRUPO) CODIGO_SUBGRUPO, MAX(P.CODIGO_LINEA) CODIGO_LINEA FROM dbo.PRODUCTOS P INNER JOIN OPENJSON(@CODIGOS_JSON) J ON UPPER(LTRIM(RTRIM(P.CODIGO_ALFA)))=UPPER(J.[value]) WHERE P.ID_EMPRESA=@ID_EMPRESA GROUP BY UPPER(LTRIM(RTRIM(P.CODIGO_ALFA)));`)
   ]);
+  const repositorio = require('../repositories/altas.repository');
+  const atributosActivos = new Map();
+  for (const [campo, consulta] of atributosComerciales) {
+    const codigosDistintos = new Set(productos.recordset.map(fila => texto(fila[campo])).filter(Boolean));
+    const activos = new Set();
+    for (const codigo of codigosDistintos) {
+      if (await repositorio[consulta](codigo, idEmpresa)) activos.add(codigo);
+    }
+    atributosActivos.set(campo, activos);
+  }
   return {
+    atributosActivos,
     modelos: modelos.recordset, marcas: marcas.recordset, rubros: rubros.recordset,
     temporadas: temporadas.recordset, anos: anos.recordset, proveedores: proveedores.recordset,
     existentes: new Set(productos.recordset.map(fila => texto(fila.CODIGO_ALFA).toUpperCase())),
@@ -302,8 +330,7 @@ function construirPreview(filas, relaciones, catalogos, tipoProducto = 'MODULO')
     });
     const grupo = grupos.get(clave);
     const atributosModulo = catalogos.atributosProductos?.get(fila.codigoAlfa);
-    const camposFaltantes = ['CODIGO_GRUPO', 'CODIGO_SUBGRUPO', 'CODIGO_LINEA']
-      .filter(campo => !texto(atributosModulo?.[campo]));
+    const camposFaltantes = erroresAtributos(atributosModulo, catalogos.atributosActivos);
     if (camposFaltantes.length) {
       grupo.modulosSinAtributos.push(fila.codigoAlfa);
       grupo.detalleAtributosFaltantes.push({
@@ -430,9 +457,7 @@ async function confirmarReorden({ idEmpresa, nombreArchivo, archivoBase64, usuar
     const errorCodigo = motivoCodigoReorden(fila.codigoAlfa, relaciones.get(fila.codigoAlfa) || [], catalogos, sueltos);
     if (errorCodigo) motivos.push(errorCodigo);
     const atributos = catalogos.atributosProductos.get(fila.codigoAlfa);
-    if (!texto(atributos?.CODIGO_GRUPO)) motivos.push('SIN_GRUPO');
-    if (!texto(atributos?.CODIGO_SUBGRUPO)) motivos.push('SIN_SUBGRUPO');
-    if (!texto(atributos?.CODIGO_LINEA)) motivos.push('SIN_LINEA');
+    motivos.push(...erroresAtributos(atributos, catalogos.atributosActivos));
     const datos = datosCodigoAlfa(fila.codigoAlfa);
     const fichaErp = catalogos.fichasErp.get(fila.codigoAlfa);
     const { modelo, error: errorModelo } = resolverModeloReorden(datos, fichaErp, catalogos, rubros.get(datos.rubro));

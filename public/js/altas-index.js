@@ -294,7 +294,7 @@ function pintarPreviewReorden(resultado) {
   const tipo = sueltos ? 'sueltos' : 'módulos';
   const metricas = [
     ['Filas', r.filasArchivo], [sueltos ? 'Sueltos únicos' : 'Módulos únicos', r.modulosUnicos], ['Duplicadas', r.filasDuplicadas],
-    [sueltos ? 'Códigos reconocidos' : 'Con relación', r.modulosEncontrados], [sueltos ? 'Códigos rechazados' : 'Códigos rechazados', r.modulosSinRelacion], ['Sin atributos', r.modulosSinAtributos], ['Altas propuestas', r.altasPropuestas],
+    [sueltos ? 'Códigos reconocidos' : 'Con relación', r.modulosEncontrados], [sueltos ? 'Códigos rechazados' : 'Códigos rechazados', r.modulosSinRelacion], ['Con atributos observados', r.modulosSinAtributos], ['Altas propuestas', r.altasPropuestas],
     ['Productos existentes', r.productosExistentes], ['A reemitir', r.productosAReemitir]
   ];
   const tarjetas = (resultado.altas || []).map(alta => `
@@ -305,14 +305,14 @@ function pintarPreviewReorden(resultado) {
       </div>
       <div class="small mt-2">${alta.cantidadPrimeras} primeras · ${alta.cantidadSegundas} segundas deducidas · ${alta.productosExistentes} existentes · <strong>${alta.productosAReemitir} a reemitir</strong></div>
       <div class="small text-secondary mt-1">Proveedores: ${(alta.proveedores || []).map(p => `${escapar(p.codigo || '?')} ${escapar(p.detalle)} (${p.modulos})`).join(' · ') || 'Sin informar'}</div>
-      ${alta.cantidadModulosSinAtributos ? `<div class="small text-danger mt-1">${alta.cantidadModulosSinAtributos} producto(s) sin grupo, subgrupo o línea</div>` : '<div class="small text-success mt-1">Atributos comerciales completos</div>'}
+      ${alta.cantidadModulosSinAtributos ? `<div class="small text-danger mt-1">${alta.cantidadModulosSinAtributos} producto(s) con observaciones de grupo, subgrupo o línea</div>` : '<div class="small text-success mt-1">Atributos comerciales completos</div>'}
       ${alta.excepciones ? `<div class="small text-info mt-1">${alta.excepciones} relación(es) histórica(s) especial(es) conservadas desde TBL_RELACION.TXT</div>` : ''}
     </div></div>`).join('');
   const errores = (resultado.errores || []).map(e => `<li>Fila ${e.fila}: <strong>${escapar(e.codigoAlfa)}</strong> — ${escapar(e.mensaje)}</li>`).join('');
   const advertencias = (resultado.advertencias || []).slice(0, 50).map(m => `<li>${escapar(m)}</li>`).join('');
   const sinAtributos = (resultado.altas || []).flatMap(alta => (alta.detalleAtributosFaltantes || []).map(item =>
     `<li>Fila ${escapar(item.fila)} · <strong>${escapar(item.codigoAlfa)}</strong> · ${escapar(alta.ano)} / ${escapar(alta.temporada)} / ${escapar(alta.marca)}<br>
-    <span class="text-danger">${item.productoEnMaestro ? 'Campos faltantes' : 'Código no encontrado en el maestro sincronizado. Campos requeridos'}: ${item.camposFaltantes.map(escapar).join(', ')}</span></li>`
+    <span class="text-danger">${item.productoEnMaestro ? 'Atributos observados' : 'Código no encontrado en el maestro sincronizado. Campos requeridos'}: ${item.camposFaltantes.map(escapar).join(', ')}</span></li>`
   )).join('');
   contenedor.innerHTML = `
     <div class="row g-2 mb-3">${metricas.map(([etiqueta, valor]) => `<div class="col-6 col-md-3"><div class="border rounded p-2 h-100"><div class="small text-secondary">${etiqueta}</div><div class="h5 mb-0">${Number(valor || 0).toLocaleString('es-AR')}</div></div></div>`).join('')}</div>

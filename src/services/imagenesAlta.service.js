@@ -303,6 +303,7 @@ async function recuperarImagenesHistoricasAlta(idAlta, datos = {}) {
     const claveActual = [alta.CODIGO_ANO, alta.CODIGO_TEMPORADA, producto.CODIGO_MODELO, producto.CODIGO_COLOR].map(texto).join('');
     const claves = [
       claveActual,
+      [alta.CODIGO_ANO, producto.CODIGO_MODELO, producto.CODIGO_COLOR].map(texto).join(''),
       `${texto(producto.CODIGO_MODELO)}${texto(producto.CODIGO_COLOR)}`
     ];
     const existente = buscarImagen(claveActual, carpetaOrganizada(alta, producto)) || buscarImagen(claveActual);

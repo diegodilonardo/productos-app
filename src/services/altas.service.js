@@ -1565,6 +1565,10 @@ function conservarModuloHistorico(datos, codigoAlfa) {
     datos[moduloERPReutilizado] = codigoAlfa;
 }
 const sueltosERPRelacionados = Symbol('sueltosERPRelacionados');
+const sueltoERPReutilizado = Symbol('sueltoERPReutilizado');
+function conservarSueltoHistorico(datos, primera, segunda) {
+    datos[sueltoERPReutilizado] = { primera, segunda };
+}
 
 async function prepararDetalleProducto(
     idAlta,
@@ -2548,7 +2552,7 @@ async function prepararDetalleProducto(
             }
         } else {
             const codigoAlfaPrimera =
-                construirCodigoAlfa({
+                datosEntrada[sueltoERPReutilizado]?.primera || construirCodigoAlfa({
                     alta,
                     modelo,
                     clasificacion: clasificacionPrimera,
@@ -2611,7 +2615,8 @@ async function prepararDetalleProducto(
                 talle: tallePrincipal,
                 clasificacion: clasificacionSegunda,
                 padreTemporal: clavePrimera,
-                sufijoClave: 'SEG'
+                sufijoClave: 'SEG',
+                codigoAlfaExacto: datosEntrada[sueltoERPReutilizado]?.segunda
             });
         }
     }
@@ -3611,6 +3616,7 @@ async function anularAlta(
 
 module.exports = {
     conservarModuloHistorico,
+    conservarSueltoHistorico,
     resolverVarianteModulo,
     prepararDetalleProducto,
     generarDesdeModulo,

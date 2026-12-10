@@ -20,11 +20,12 @@ function generarTemplateReorden() {
   const hojaInstrucciones = XLSX.utils.aoa_to_sheet([
     ['TEMPLATE DE IMPORTACIÓN DE REORDER'],
     ['Campo', 'Qué cargar', 'Ejemplo'],
-    ['COD_ALFA', 'Código alfa del módulo histórico. Mantenerlo como texto y no modificar espacios internos.', '27110MOD01101A'],
+    ['COD_ALFA', 'Código alfa del módulo histórico o de la primera suelta. Mantenerlo como texto y conservar los espacios internos.', '27110MOD01101A'],
     ['PROVEEDOR', 'Código o razón social del proveedor reconocido por la aplicación.', 'PB0001'],
+    ['CODIGO_DEPORTE (opcional)', 'Agregá esta columna al Excel si el maestro del producto no informa el deporte.', 'TRN'],
     [],
     ['Importante'],
-    ['Cargar un módulo por fila en la hoja REORDER. No cambiar los encabezados ni agregar filas antes de la cabecera.']
+    ['Cargar un producto por fila y elegir Módulos o Sueltos en la app. Conservar los encabezados.']
   ]);
   hojaInstrucciones['!cols'] = [{ wch: 24 }, { wch: 78 }, { wch: 24 }];
 
@@ -61,14 +62,17 @@ function filasDesdeArchivo(nombreArchivo, buffer) {
     const tieneCabecera = primera.some(celda => /COD.?ALFA|PROVEEDOR/i.test(texto(celda)));
     let indiceCodigo = 0;
     let indiceProveedor = 4;
+    let indiceDeporte = -1;
     if (tieneCabecera) {
       indiceCodigo = primera.findIndex(celda => /COD.?ALFA|CODIGO/i.test(texto(celda)));
       indiceProveedor = primera.findIndex(celda => /PROVEEDOR/i.test(texto(celda)));
+      indiceDeporte = primera.findIndex(celda => ['CODIGODEPORTE', 'DEPORTE'].includes(normalizar(celda)));
     }
     return matriz.slice(tieneCabecera ? 1 : 0).map((fila, indice) => ({
       numeroFila: indice + (tieneCabecera ? 2 : 1),
       codigoAlfa: texto(fila[indiceCodigo >= 0 ? indiceCodigo : 0]).toUpperCase(),
-      proveedor: texto(fila[indiceProveedor >= 0 ? indiceProveedor : 4])
+      proveedor: texto(fila[indiceProveedor >= 0 ? indiceProveedor : 4]),
+      ...(indiceDeporte >= 0 && { codigoDeporte: texto(fila[indiceDeporte]).toUpperCase() }),
     })).filter(fila => fila.codigoAlfa);
   }
 
@@ -96,8 +100,9 @@ function relacionesDesdeTexto(contenido) {
 
 function deducirSegunda(codigoPrimera) {
   const codigo = texto(codigoPrimera).toUpperCase();
-  return codigo.length >= 11 && codigo[10] === '1'
-    ? `${codigo.slice(0, 10)}2${codigo.slice(11)}`
+  const posicion = datosCodigoAlfa(codigo).historico ? 9 : 10;
+  return codigo[posicion] === '1'
+    ? `${codigo.slice(0, posicion)}2${codigo.slice(posicion + 1)}`
     : null;
 }
 
@@ -213,7 +218,8 @@ function buscarProveedor(alias, proveedores) {
     || proveedores.find(item => normalizar(item.NVA_RAZON_SOCIAL).includes(buscado) || buscado.includes(normalizar(item.NVA_RAZON_SOCIAL)));
 }
 
-function construirPreview(filas, relaciones, catalogos) {
+function construirPreview(filas, relaciones, catalogos, tipoProducto = 'MODULO') {
+  const sueltos = tipoProducto === 'PAR_SUELTO';
   const unicos = new Map();
   for (const fila of filas) if (!unicos.has(fila.codigoAlfa)) unicos.set(fila.codigoAlfa, fila);
   const errores = [];
@@ -232,9 +238,10 @@ function construirPreview(filas, relaciones, catalogos) {
   const anos = new Map(catalogos.anos.map(item => [texto(item.CODIGO_ANO), item]));
 
   for (const fila of unicos.values()) {
-    const relacionados = relaciones.get(fila.codigoAlfa);
-    if (!relacionados?.length) {
-      errores.push({ fila: fila.numeroFila, codigoAlfa: fila.codigoAlfa, mensaje: 'No existe en TBL_RELACION.TXT.' });
+    const relacionados = relaciones.get(fila.codigoAlfa) || [];
+    const error = motivoCodigoReorden(fila.codigoAlfa, relacionados, catalogos, sueltos);
+    if (error) {
+      errores.push({ fila: fila.numeroFila, codigoAlfa: fila.codigoAlfa, mensaje: error });
       continue;
     }
     const datos = datosCodigoAlfa(fila.codigoAlfa);
@@ -253,7 +260,7 @@ function construirPreview(filas, relaciones, catalogos) {
       codigoTemporada: datos.temporada, temporada: temporada?.DETALLE_TEMPORADA || datos.temporada,
       codigoRubro: datos.rubro, rubro: rubro?.DETALLE_RUBRO || modelo?.RUBRO_MODELO || datos.rubro,
       codigoMarca: marca?.CODIGO_MARCA || null, marca: marca?.DETALLE_MARCA || modelo?.MARCA_MODELO || 'SIN IDENTIFICAR',
-      licencia, tipoProducto: 'MODULO', cantidadModulos: 0, cantidadPrimeras: 0,
+      licencia, tipoProducto, cantidadModulos: 0, cantidadPrimeras: 0,
       cantidadSegundas: 0, excepciones: 0, proveedores: new Map(), codigos: new Set(), primerasCodigos: new Set(), segundasCodigos: new Set(), modulosSinAtributos: [], detalleAtributosFaltantes: []
     });
     const grupo = grupos.get(clave);
@@ -270,6 +277,17 @@ function construirPreview(filas, relaciones, catalogos) {
     grupo.cantidadModulos += 1;
     grupo.codigos.add(fila.codigoAlfa);
     todosCodigos.add(fila.codigoAlfa);
+    if (sueltos) {
+      primerasUnicas.add(fila.codigoAlfa);
+      grupo.primerasCodigos.add(fila.codigoAlfa);
+      const segunda = resolverSegunda(fila.codigoAlfa, catalogos.existentes);
+      if (segunda) {
+        segundasUnicas.add(segunda);
+        grupo.segundasCodigos.add(segunda);
+        grupo.codigos.add(segunda);
+        todosCodigos.add(segunda);
+      }
+    }
     const proveedorClave = proveedor?.CODIGO || `SIN_MAPEAR:${fila.proveedor || ''}`;
     if (!grupo.proveedores.has(proveedorClave)) grupo.proveedores.set(proveedorClave, { codigo: proveedor?.CODIGO || null, detalle: proveedor?.NVA_RAZON_SOCIAL || fila.proveedor || 'Sin informar', modulos: 0 });
     grupo.proveedores.get(proveedorClave).modulos += 1;
@@ -295,43 +313,67 @@ function construirPreview(filas, relaciones, catalogos) {
   const existentes = [...todosCodigos].filter(codigo => catalogos.existentes.has(codigo)).length;
   return {
     simulacion: true,
+    tipoProducto,
     resumen: { filasArchivo: filas.length, modulosUnicos: unicos.size, filasDuplicadas: filas.length - unicos.size, modulosEncontrados: unicos.size - errores.length, modulosSinRelacion: errores.length, modulosSinAtributos: altas.reduce((total, alta) => total + alta.cantidadModulosSinAtributos, 0), primeras: primerasUnicas.size, segundasDeducidas: segundasUnicas.size, relacionesExcepcionales: excepciones, productosUnicos: todosCodigos.size, productosExistentes: existentes, productosAReemitir: todosCodigos.size - existentes, altasPropuestas: altas.length },
     altas, errores, advertencias: [...new Set(advertencias)]
   };
 }
 
-async function simularReorden({ idEmpresa, nombreArchivo, archivoBase64 }) {
+function validarTipoReorden(tipo) {
+  if (!['MODULO', 'PAR_SUELTO'].includes(tipo)) throw new Error('Seleccioná Módulos o Sueltos.');
+}
+
+function motivoCodigoReorden(codigoAlfa, relacionados, catalogos, sueltos) {
+  if (!sueltos) return relacionados.length ? '' : 'No existe en TBL_RELACION.TXT.';
+  const ficha = catalogos.atributosProductos.get(codigoAlfa);
+  if (!ficha) return 'El código no existe en el maestro de productos.';
+  if (datosCodigoAlfa(codigoAlfa).clasificacion !== '1' ||
+      catalogos.modulosStock?.has(`${codigoAlfa}|${texto(ficha.CODIGO_ERP)}`)) {
+    return 'Ingresá el COD_ALFA de una primera suelta. La segunda se incorpora automáticamente.';
+  }
+  return '';
+}
+
+async function simularReorden({ idEmpresa, nombreArchivo, archivoBase64, tipoProducto = 'MODULO' }) {
+  validarTipoReorden(tipoProducto);
+  const sueltos = tipoProducto === 'PAR_SUELTO';
   const buffer = decodificarArchivo(archivoBase64);
   const filas = filasDesdeArchivo(nombreArchivo, buffer);
   if (!filas.length) throw new Error('No se encontraron códigos alfa en el archivo.');
-  const relaciones = await cargarRelaciones(idEmpresa);
+  const relaciones = sueltos ? new Map() : await cargarRelaciones(idEmpresa);
   const codigosPrevios = new Set();
   for (const fila of filas) {
     codigosPrevios.add(fila.codigoAlfa);
+    if (sueltos) for (const segunda of candidatosSegunda(fila.codigoAlfa)) codigosPrevios.add(segunda);
     for (const relacionado of relaciones.get(fila.codigoAlfa) || []) {
       codigosPrevios.add(relacionado);
       for (const segunda of candidatosSegunda(relacionado)) codigosPrevios.add(segunda);
     }
   }
   const catalogos = await cargarCatalogos(idEmpresa, [...codigosPrevios]);
-  return construirPreview(filas, relaciones, catalogos);
+  if (sueltos && Number(idEmpresa) === 1) catalogos.modulosStock = await require('./productosErpSync.service').obtenerModulosStockVicbor();
+  return construirPreview(filas, relaciones, catalogos, tipoProducto);
 }
 
-async function confirmarReorden({ idEmpresa, nombreArchivo, archivoBase64, usuario, contextoUsuario }) {
+async function confirmarReorden({ idEmpresa, nombreArchivo, archivoBase64, usuario, contextoUsuario, tipoProducto = 'MODULO' }) {
+  validarTipoReorden(tipoProducto);
+  const sueltos = tipoProducto === 'PAR_SUELTO';
   const buffer = decodificarArchivo(archivoBase64);
   const filas = filasDesdeArchivo(nombreArchivo, buffer);
   if (!filas.length) throw new Error('No se encontraron códigos alfa en el archivo.');
-  const relaciones = await cargarRelaciones(idEmpresa);
+  const relaciones = sueltos ? new Map() : await cargarRelaciones(idEmpresa);
   const codigos = new Set();
   for (const fila of filas) {
     codigos.add(fila.codigoAlfa);
+    if (sueltos) for (const segunda of candidatosSegunda(fila.codigoAlfa)) codigos.add(segunda);
     for (const relacionado of relaciones.get(fila.codigoAlfa) || []) {
       codigos.add(relacionado);
       for (const segunda of candidatosSegunda(relacionado)) codigos.add(segunda);
     }
   }
   const catalogos = await cargarCatalogos(idEmpresa, [...codigos]);
-  const preview = construirPreview(filas, relaciones, catalogos);
+  if (sueltos && Number(idEmpresa) === 1) catalogos.modulosStock = await require('./productosErpSync.service').obtenerModulosStockVicbor();
+  const preview = construirPreview(filas, relaciones, catalogos, tipoProducto);
   const modelos = new Map();
   for (const modelo of catalogos.modelos) modelos.set(normalizar(modelo.CODIGO_MODELO), modelo);
   const marcas = new Map(catalogos.marcas.map(item => [normalizar(item.DETALLE_MARCA), item]));
@@ -342,12 +384,14 @@ async function confirmarReorden({ idEmpresa, nombreArchivo, archivoBase64, usuar
   const sexoPorClasificacion = { '6': 'FEM', '7': 'MAS', '8': 'UNI' };
   const { buscarDeporte } = require('../repositories/altas.repository');
   const deportes = new Map();
+  const talles = new Map();
   let fichasErp;
   let modulosStock;
 
   for (const fila of unicos.values()) {
     const motivos = [];
-    if (!(relaciones.get(fila.codigoAlfa) || []).length) motivos.push('SIN_RELACION_HISTORICA');
+    const errorCodigo = motivoCodigoReorden(fila.codigoAlfa, relaciones.get(fila.codigoAlfa) || [], catalogos, sueltos);
+    if (errorCodigo) motivos.push(errorCodigo);
     const atributos = catalogos.atributosProductos.get(fila.codigoAlfa);
     if (!texto(atributos?.CODIGO_GRUPO)) motivos.push('SIN_GRUPO');
     if (!texto(atributos?.CODIGO_SUBGRUPO)) motivos.push('SIN_SUBGRUPO');
@@ -359,14 +403,14 @@ async function confirmarReorden({ idEmpresa, nombreArchivo, archivoBase64, usuar
     if (!proveedor) motivos.push('PROVEEDOR_NO_RECONOCIDO');
     let clasificacion = datos.clasificacion;
     let moduloStock;
-    if (!sexoPorClasificacion[clasificacion] && Number(idEmpresa) === 1 && atributos?.CODIGO_ERP) {
+    if (!sueltos && !sexoPorClasificacion[clasificacion] && Number(idEmpresa) === 1 && atributos?.CODIGO_ERP) {
       modulosStock ||= require('./productosErpSync.service').obtenerModulosStockVicbor();
       moduloStock = (await modulosStock).get(`${fila.codigoAlfa}|${texto(atributos.CODIGO_ERP)}`);
       if (moduloStock?.curva === datos.curva && sexoPorClasificacion[moduloStock.clasificacion]) {
         clasificacion = moduloStock.clasificacion;
       }
     }
-    if (!sexoPorClasificacion[clasificacion]) motivos.push(`CLASIFICACION_${clasificacion || 'VACIA'}_NO_CONFIGURADA`);
+    if (!sueltos && !sexoPorClasificacion[clasificacion]) motivos.push(`CLASIFICACION_${clasificacion || 'VACIA'}_NO_CONFIGURADA`);
     const marca = marcas.get(normalizar(modelo?.MARCA_MODELO));
     if (!marca) motivos.push('MARCA_NO_ENCONTRADA');
     if (motivos.length) {
@@ -377,7 +421,8 @@ async function confirmarReorden({ idEmpresa, nombreArchivo, archivoBase64, usuar
       console.warn(`[REORDEN] No se pudo leer la ficha de productos ERP: ${error.message}`);
       return new Map();
     });
-    const codigoDeporte = normalizar((await fichasErp).get(fila.codigoAlfa)?.CODIGO_DEPORTE) ||
+    const fichaErp = (await fichasErp).get(fila.codigoAlfa);
+    const codigoDeporte = texto(fichaErp?.CODIGO_DEPORTE).toUpperCase() || fila.codigoDeporte ||
       (Number(idEmpresa) === 1 && normalizar(modelo.MARCA_MODELO) === 'ATOMIK' &&
         normalizar(modelo.CODIGO_MODELO) === '131584' ? 'TRN' : 'N/A');
     if (!deportes.has(codigoDeporte)) deportes.set(codigoDeporte, buscarDeporte(codigoDeporte, idEmpresa));
@@ -388,9 +433,27 @@ async function confirmarReorden({ idEmpresa, nombreArchivo, archivoBase64, usuar
       });
       continue;
     }
+    let talle;
+    if (sueltos) {
+      if (!talles.has(datos.curva)) {
+        const { buscarTalle } = require('../repositories/altas.repository');
+        talles.set(datos.curva, (async () => {
+          for (const codigo of [`T${datos.curva}`, `T_${datos.curva}`, datos.curva]) {
+            const encontrado = await buscarTalle(codigo, idEmpresa);
+            if (encontrado) return encontrado.CODIGO_TALLE;
+          }
+          return null;
+        })());
+      }
+      talle = await talles.get(datos.curva);
+      if (!talle) {
+        rechazados.push({ numeroFila: fila.numeroFila, codigoAlfa: fila.codigoAlfa, motivos: [`Talle ${datos.curva} inexistente o inactivo`] });
+        continue;
+      }
+    }
     const clave = [datos.ano, datos.temporada, datos.rubro, marca.CODIGO_MARCA, texto(modelo.LICENCIA) || 'SIN LICENCIA'].join('|');
     if (!grupos.has(clave)) grupos.set(clave, {
-      cabecera: { codigoMarca: marca.CODIGO_MARCA, codigoRubro: datos.rubro, tipoProducto: 'MODULO', codigoTemporada: datos.temporada, codigoAno: datos.ano },
+      cabecera: { codigoMarca: marca.CODIGO_MARCA, codigoRubro: datos.rubro, tipoProducto, codigoTemporada: datos.temporada, codigoAno: datos.ano },
       productos: []
     });
     const producto = {
@@ -400,19 +463,23 @@ async function confirmarReorden({ idEmpresa, nombreArchivo, archivoBase64, usuar
       codigoSubgrupo: atributos.CODIGO_SUBGRUPO,
       codigoLinea: atributos.CODIGO_LINEA,
       codigoDeporte,
-      codigoEdad: '6',
-      sexo: sexoPorClasificacion[clasificacion],
-      codigoPais: '58',
+      codigoEdad: sueltos ? texto(fichaErp?.CODIGO_EDAD) || '6' : '6',
+      sexo: sueltos ? texto(fichaErp?.SEXO) || 'UNI' : sexoPorClasificacion[clasificacion],
+      codigoPais: sueltos ? texto(fichaErp?.CODIGO_PAIS) || '58' : '58',
       codigoClasificacion: clasificacion,
       codigoColor: datos.color,
-      codigoModulo: datos.curva,
+      codigoModulo: sueltos ? undefined : datos.curva,
+      codigoTalle: talle,
       relacionesHistoricas: relaciones.get(fila.codigoAlfa) || [],
       segundasHistoricas: (relaciones.get(fila.codigoAlfa) || [])
         .map(codigo => resolverSegunda(codigo, catalogos.existentes))
         .filter(Boolean),
       usuario
     };
-    if ((datos.historico || clasificacion !== datos.clasificacion) && catalogos.existentes.has(fila.codigoAlfa)) {
+    if (sueltos) {
+      const segunda = candidatosSegunda(fila.codigoAlfa).find(codigo => catalogos.existentes.has(codigo));
+      require('./altas.service').conservarSueltoHistorico(producto, fila.codigoAlfa, segunda);
+    } else if ((datos.historico || clasificacion !== datos.clasificacion) && catalogos.existentes.has(fila.codigoAlfa)) {
       require('./altas.service').conservarModuloHistorico(producto, fila.codigoAlfa);
     }
     grupos.get(clave).productos.push(producto);

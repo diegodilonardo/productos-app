@@ -122,6 +122,7 @@ router.post('/reorden/preview', requerirEmpresa, requerirEscrituraEmpresa, async
     try {
         const resultado = await reordenAltaService.simularReorden({
             idEmpresa: req.idEmpresa,
+            tipoProducto: req.body?.tipoProducto,
             nombreArchivo: req.body?.nombreArchivo,
             archivoBase64: req.body?.archivoBase64
         });
@@ -135,6 +136,7 @@ router.post('/reorden/confirmar', requerirEmpresa, requerirEscrituraEmpresa, asy
     try {
         const resultado = await reordenAltaService.confirmarReorden({
             idEmpresa: req.idEmpresa,
+            tipoProducto: req.body?.tipoProducto,
             nombreArchivo: req.body?.nombreArchivo,
             archivoBase64: req.body?.archivoBase64,
             usuario: req.usuario.usuario,

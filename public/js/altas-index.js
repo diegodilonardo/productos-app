@@ -104,6 +104,12 @@ async function iniciarPantallaAltas() {
   document.getElementById('btnDescargarTemplateReorden')?.addEventListener('click', descargarTemplateReorden);
   document.getElementById('btnSimularReordenAlta')?.addEventListener('click', simularReordenAlta);
   document.getElementById('btnConfirmarReordenAlta')?.addEventListener('click', confirmarReordenAlta);
+  document.getElementById('tipoProductoReordenAlta')?.addEventListener('change', () => {
+    document.getElementById('btnConfirmarReordenAlta').classList.add('d-none');
+    const preview = document.getElementById('previewReordenAlta');
+    preview.replaceChildren();
+    preview.classList.add('d-none');
+  });
 
   document
     .getElementById('buscarAlta')
@@ -214,6 +220,7 @@ async function descargarTemplateReorden() {
 }
 
 async function simularReordenAlta() {
+  const tipoProducto = document.getElementById('tipoProductoReordenAlta').value;
   const archivo = document.getElementById('archivoReordenAlta')?.files?.[0];
   const boton = document.getElementById('btnSimularReordenAlta');
   const estado = document.getElementById('estadoReordenAlta');
@@ -225,15 +232,16 @@ async function simularReordenAlta() {
   try {
     boton.disabled = true;
     boton.textContent = 'Analizando...';
-    estado.innerHTML = '<div class="text-secondary">Leyendo archivo y cruzando relaciones históricas...</div>';
+    estado.innerHTML = '<div class="text-secondary">Leyendo archivo y consultando los maestros...</div>';
     preview.classList.add('d-none');
     const response = await fetch('/api/altas/reorden/preview', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'x-id-empresa': String(obtenerEmpresaActivaAltas()) },
-      body: JSON.stringify({ nombreArchivo: archivo.name, archivoBase64: await archivoComoBase64(archivo) })
+      body: JSON.stringify({ nombreArchivo: archivo.name, archivoBase64: await archivoComoBase64(archivo), tipoProducto })
     });
     const data = await response.json().catch(() => null);
     if (!response.ok) throw new Error(data?.mensaje || `Error HTTP ${response.status}.`);
+    if (document.getElementById('tipoProductoReordenAlta').value !== tipoProducto) return;
     estado.innerHTML = '<div class="alert alert-success mb-0">Simulación terminada. No se guardaron Altas.</div>';
     pintarPreviewReorden(data.resultado);
   } catch (error) {
@@ -245,28 +253,30 @@ async function simularReordenAlta() {
 }
 
 async function confirmarReordenAlta() {
+  const tipoProducto = document.getElementById('tipoProductoReordenAlta').value;
   const archivo = document.getElementById('archivoReordenAlta')?.files?.[0];
   const boton = document.getElementById('btnConfirmarReordenAlta');
   const estado = document.getElementById('estadoReordenAlta');
   if (!archivo) return;
-  if (!window.confirm('Se crearán únicamente las Altas generables en estado BORRADOR. Los módulos incompletos quedarán fuera. ¿Continuar?')) return;
+  if (!window.confirm('Se crearán borradores con los productos válidos. ¿Continuar?')) return;
   try {
     boton.disabled = true;
     boton.textContent = 'Creando borradores...';
     const response = await fetch('/api/altas/reorden/confirmar', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'x-id-empresa': String(obtenerEmpresaActivaAltas()) },
-      body: JSON.stringify({ nombreArchivo: archivo.name, archivoBase64: await archivoComoBase64(archivo) })
+      body: JSON.stringify({ nombreArchivo: archivo.name, archivoBase64: await archivoComoBase64(archivo), tipoProducto })
     });
     const data = await response.json().catch(() => null);
     if (!response.ok) throw new Error(data?.mensaje || `Error HTTP ${response.status}.`);
     const resultado = data.resultado;
-    estado.innerHTML = `<div class="alert ${resultado.resumen.altasFallidas ? 'alert-warning' : 'alert-success'} mb-0"><strong>${resultado.resumen.altasCreadas} borrador(es) creados</strong> con ${resultado.resumen.modulosIncluidos} módulos. ${resultado.resumen.modulosRechazados} módulos quedaron pendientes.${resultado.resumen.altasFallidas ? ` ${resultado.resumen.altasFallidas} grupo(s) no pudieron crearse.` : ''}</div>`;
+    const tipo = tipoProducto === 'PAR_SUELTO' ? 'sueltos' : 'módulos';
+    estado.innerHTML = `<div class="alert ${resultado.resumen.modulosRechazados ? 'alert-warning' : 'alert-success'} mb-0"><strong>${resultado.resumen.altasCreadas} borrador(es) creados</strong> con ${resultado.resumen.modulosIncluidos} ${tipo}. ${resultado.resumen.modulosRechazados} quedaron pendientes.${resultado.resumen.altasFallidas ? ` ${resultado.resumen.altasFallidas} grupo(s) no pudieron crearse.` : ''}</div>`;
     document.getElementById('previewReordenAlta').innerHTML = `
       <h3 class="h6">Borradores creados</h3>
-      <div class="list-group">${resultado.altas.map(alta => `<a class="list-group-item list-group-item-action d-flex justify-content-between" href="/altas/${alta.idAlta}/productos"><span><strong>${escapar(alta.codigoAlta)}</strong><br><small>${alta.cantidadModulos} módulos · ${alta.cantidadDetalles} productos · ${alta.imagenesRecuperadas || 0} imágenes recuperadas · ${alta.imagenesPendientes || 0} pendientes${alta.errorImagenes ? ` · Error de imágenes: ${escapar(alta.errorImagenes)}` : ''}</small></span><span class="badge text-bg-warning align-self-center">${escapar(alta.estado || 'BORRADOR')}</span></a>`).join('')}</div>
-      ${(resultado.fallidas || []).length ? `<h3 class="h6 mt-3 text-danger">Grupos no creados</h3><ul class="small">${resultado.fallidas.map(item => `<li>${escapar(item.codigoAno)}/${escapar(item.codigoTemporada)} (${item.cantidadModulos} módulos): ${escapar(item.motivo)}</li>`).join('')}</ul>` : ''}
-      ${(resultado.rechazados || []).length ? `<h3 class="h6 mt-3 text-danger">Módulos pendientes</h3><ul class="small">${resultado.rechazados.map(item => `<li>Fila ${escapar(item.numeroFila)} · <strong>${escapar(item.codigoAlfa)}</strong> · ${item.motivos.map(escapar).join(', ')}</li>`).join('')}</ul>` : ''}`;
+      <div class="list-group">${resultado.altas.map(alta => `<a class="list-group-item list-group-item-action d-flex justify-content-between" href="/altas/${alta.idAlta}/productos"><span><strong>${escapar(alta.codigoAlta)}</strong><br><small>${alta.cantidadModulos} ${tipo} · ${alta.cantidadDetalles} productos · ${alta.imagenesRecuperadas || 0} imágenes recuperadas · ${alta.imagenesPendientes || 0} pendientes${alta.errorImagenes ? ` · Error de imágenes: ${escapar(alta.errorImagenes)}` : ''}</small></span><span class="badge text-bg-warning align-self-center">${escapar(alta.estado || 'BORRADOR')}</span></a>`).join('')}</div>
+      ${(resultado.fallidas || []).length ? `<h3 class="h6 mt-3 text-danger">Grupos no creados</h3><ul class="small">${resultado.fallidas.map(item => `<li>${escapar(item.codigoAno)}/${escapar(item.codigoTemporada)} (${item.cantidadModulos} ${tipo}): ${escapar(item.motivo)}</li>`).join('')}</ul>` : ''}
+      ${(resultado.rechazados || []).length ? `<h3 class="h6 mt-3 text-danger">Productos pendientes</h3><ul class="small">${resultado.rechazados.map(item => `<li>Fila ${escapar(item.numeroFila)} · <strong>${escapar(item.codigoAlfa)}</strong> · ${item.motivos.map(escapar).join(', ')}</li>`).join('')}</ul>` : ''}`;
     boton.classList.add('d-none');
     await cargarAltas();
   } catch (error) {
@@ -280,20 +290,22 @@ async function confirmarReordenAlta() {
 function pintarPreviewReorden(resultado) {
   const contenedor = document.getElementById('previewReordenAlta');
   const r = resultado.resumen || {};
+  const sueltos = resultado.tipoProducto === 'PAR_SUELTO';
+  const tipo = sueltos ? 'sueltos' : 'módulos';
   const metricas = [
-    ['Filas', r.filasArchivo], ['Módulos únicos', r.modulosUnicos], ['Duplicadas', r.filasDuplicadas],
-    ['Con relación', r.modulosEncontrados], ['Sin relación', r.modulosSinRelacion], ['Sin atributos', r.modulosSinAtributos], ['Altas propuestas', r.altasPropuestas],
+    ['Filas', r.filasArchivo], [sueltos ? 'Sueltos únicos' : 'Módulos únicos', r.modulosUnicos], ['Duplicadas', r.filasDuplicadas],
+    [sueltos ? 'Códigos reconocidos' : 'Con relación', r.modulosEncontrados], [sueltos ? 'Códigos rechazados' : 'Sin relación', r.modulosSinRelacion], ['Sin atributos', r.modulosSinAtributos], ['Altas propuestas', r.altasPropuestas],
     ['Productos existentes', r.productosExistentes], ['A reemitir', r.productosAReemitir]
   ];
   const tarjetas = (resultado.altas || []).map(alta => `
     <div class="card mb-2"><div class="card-body py-3">
       <div class="d-flex flex-wrap justify-content-between gap-2">
         <div><strong>${escapar(alta.marca)} · ${escapar(alta.rubro)}</strong><div class="small text-secondary">${escapar(alta.ano)} · ${escapar(alta.temporada)} · ${escapar(alta.licencia)}</div></div>
-        <span class="badge text-bg-light border">${alta.cantidadModulos} módulos</span>
+        <span class="badge text-bg-light border">${alta.cantidadModulos} ${tipo}</span>
       </div>
       <div class="small mt-2">${alta.cantidadPrimeras} primeras · ${alta.cantidadSegundas} segundas deducidas · ${alta.productosExistentes} existentes · <strong>${alta.productosAReemitir} a reemitir</strong></div>
       <div class="small text-secondary mt-1">Proveedores: ${(alta.proveedores || []).map(p => `${escapar(p.codigo || '?')} ${escapar(p.detalle)} (${p.modulos})`).join(' · ') || 'Sin informar'}</div>
-      ${alta.cantidadModulosSinAtributos ? `<div class="small text-danger mt-1">${alta.cantidadModulosSinAtributos} módulo(s) sin grupo, subgrupo o línea</div>` : '<div class="small text-success mt-1">Atributos comerciales completos</div>'}
+      ${alta.cantidadModulosSinAtributos ? `<div class="small text-danger mt-1">${alta.cantidadModulosSinAtributos} producto(s) sin grupo, subgrupo o línea</div>` : '<div class="small text-success mt-1">Atributos comerciales completos</div>'}
       ${alta.excepciones ? `<div class="small text-info mt-1">${alta.excepciones} relación(es) histórica(s) especial(es) conservadas desde TBL_RELACION.TXT</div>` : ''}
     </div></div>`).join('');
   const errores = (resultado.errores || []).map(e => `<li>Fila ${e.fila}: <strong>${escapar(e.codigoAlfa)}</strong> — ${escapar(e.mensaje)}</li>`).join('');
@@ -305,8 +317,8 @@ function pintarPreviewReorden(resultado) {
   contenedor.innerHTML = `
     <div class="row g-2 mb-3">${metricas.map(([etiqueta, valor]) => `<div class="col-6 col-md-3"><div class="border rounded p-2 h-100"><div class="small text-secondary">${etiqueta}</div><div class="h5 mb-0">${Number(valor || 0).toLocaleString('es-AR')}</div></div></div>`).join('')}</div>
     <h3 class="h6">Altas propuestas</h3>${tarjetas || '<div class="text-secondary">No hay Altas para proponer.</div>'}
-    ${errores ? `<details class="mt-3"><summary class="text-danger fw-semibold">Códigos sin relación (${resultado.errores.length})</summary><ul class="small mt-2">${errores}</ul></details>` : ''}
-    ${sinAtributos ? `<details class="mt-2" open><summary class="text-danger fw-semibold">Módulos pendientes de atributos (${r.modulosSinAtributos})</summary><p class="small mt-2 mb-1">Completá los campos indicados en el maestro de productos de la empresa, sincronizalo y volvé a analizar el archivo.</p><ul class="small mb-0">${sinAtributos}</ul></details>` : ''}
+    ${errores ? `<details class="mt-3"><summary class="text-danger fw-semibold">${sueltos ? 'Códigos rechazados' : 'Códigos sin relación'} (${resultado.errores.length})</summary><ul class="small mt-2">${errores}</ul></details>` : ''}
+    ${sinAtributos ? `<details class="mt-2" open><summary class="text-danger fw-semibold">Productos pendientes de atributos (${r.modulosSinAtributos})</summary><p class="small mt-2 mb-1">Completá los campos indicados en el maestro de productos de la empresa, sincronizalo y volvé a analizar el archivo.</p><ul class="small mb-0">${sinAtributos}</ul></details>` : ''}
     ${advertencias ? `<details class="mt-2"><summary class="text-warning fw-semibold">Advertencias (${resultado.advertencias.length})</summary><ul class="small mt-2">${advertencias}</ul></details>` : ''}`;
   contenedor.classList.remove('d-none');
   const generables = Number(r.modulosUnicos || 0) - Number(r.modulosSinRelacion || 0) - Number(r.modulosSinAtributos || 0);
@@ -1191,8 +1203,8 @@ async function recuperarImagenesHistoricasAlta(boton) {
     const data = await response.json().catch(() => ({}));
     if (!response.ok || data?.ok === false) throw new Error(data?.mensaje || `No se pudieron recuperar las imágenes (${response.status}).`);
     const resultado = data.resultado || {};
-    mostrarAlerta(`Alta ${idAlta}: ${Number(resultado.recuperadas || 0)} imágenes recuperadas y ${Number(resultado.faltantes || 0)} pendientes de carga manual.`, resultado.faltantes ? 'warning' : 'success');
     await cargarAltas();
+    mostrarAlerta(`Alta ${idAlta}: ${Number(resultado.recuperadas || 0)} imágenes recuperadas y ${Number(resultado.faltantes || 0)} pendientes de carga manual.`, resultado.faltantes ? 'warning' : 'success');
   } catch (error) {
     mostrarAlerta(error.message, 'danger');
   } finally {

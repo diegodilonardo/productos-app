@@ -28,6 +28,24 @@ test('el histórico agrupa relaciones únicas por módulo', () => {
   assert.deepEqual(relaciones.get('MOD1'), ['PRI1', 'PRI2']);
 });
 
+test('la simulación de sueltos reutiliza primera y segunda aunque no tengan relación de módulo', () => {
+  const primera = '2742AF00071102X';
+  const segunda = '2742AF00072102X';
+  const resultado = _internals.construirPreview(
+    [{ numeroFila: 2, codigoAlfa: primera, proveedor: 'PB0001' }],
+    new Map(),
+    {
+      modelos: [], marcas: [], rubros: [], temporadas: [], anos: [], proveedores: [],
+      existentes: new Set([primera, segunda]),
+      atributosProductos: new Map([[primera, { CODIGO_GRUPO: '01', CODIGO_SUBGRUPO: '02', CODIGO_LINEA: '0003' }]]),
+    },
+    'PAR_SUELTO'
+  );
+  assert.equal(resultado.altas[0].tipoProducto, 'PAR_SUELTO');
+  assert.equal(resultado.resumen.productosExistentes, 2);
+  assert.equal(resultado.resumen.modulosSinRelacion, 0);
+});
+
 test('la simulación deduplica módulos y no convierte relaciones excepcionales en segundas', () => {
   const filas = [
     { numeroFila: 1, codigoAlfa: '27110MOD01101A', proveedor: 'LINKHO' },

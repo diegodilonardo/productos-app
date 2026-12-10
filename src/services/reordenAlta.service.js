@@ -496,7 +496,13 @@ async function confirmarReorden({ idEmpresa, nombreArchivo, archivoBase64, usuar
       if (!talles.has(datos.curva)) {
         const { buscarTalle } = require('../repositories/altas.repository');
         talles.set(datos.curva, (async () => {
-          for (const codigo of [`T${datos.curva}`, `T_${datos.curva}`, datos.curva]) {
+          const equivalencias = { '0S': 'S', '0M': 'M', '0L': 'L', '2X': '2XL', '3X': '3XL' };
+          const talleMaestro = equivalencias[datos.curva] || datos.curva;
+          const codigos = [`T${talleMaestro}`, `T_${talleMaestro}`, talleMaestro];
+          if (talleMaestro !== datos.curva) {
+            codigos.push(`T${datos.curva}`, `T_${datos.curva}`, datos.curva);
+          }
+          for (const codigo of codigos) {
             const encontrado = await buscarTalle(codigo, idEmpresa);
             if (encontrado) return encontrado.CODIGO_TALLE;
           }

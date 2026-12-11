@@ -87,7 +87,7 @@ test('Importar reorder permite descargar un template compatible con el importado
   const libro = XLSX.read(archivo, { type: 'buffer', raw: false });
   assert.deepEqual(libro.SheetNames, ['REORDER', 'INSTRUCCIONES']);
   const filas = XLSX.utils.sheet_to_json(libro.Sheets.REORDER, { header: 1, defval: '' });
-  assert.deepEqual(filas[0], ['COD_ALFA', 'PROVEEDOR']);
+  assert.deepEqual(filas[0], ['COD_ALFA', 'PROVEEDOR', 'CODIGO_DEPORTE']);
   assert.equal(filas.length, 1);
 
   const vista = fs.readFileSync(path.join(__dirname, '..', 'views', 'altas', 'index.hbs'), 'utf8');

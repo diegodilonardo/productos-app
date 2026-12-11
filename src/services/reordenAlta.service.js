@@ -11,9 +11,9 @@ const MAX_ARCHIVO_BYTES = 8 * 1024 * 1024;
 function generarTemplateReorden() {
   const libro = XLSX.utils.book_new();
   const hojaCarga = XLSX.utils.aoa_to_sheet([
-    ['COD_ALFA', 'PROVEEDOR']
+    ['COD_ALFA', 'PROVEEDOR', 'CODIGO_DEPORTE']
   ]);
-  hojaCarga['!cols'] = [{ wch: 24 }, { wch: 34 }];
+  hojaCarga['!cols'] = [{ wch: 24 }, { wch: 34 }, { wch: 22 }];
   hojaCarga['!autofilter'] = { ref: 'A1:B1' };
   hojaCarga['!freeze'] = { xSplit: 0, ySplit: 1 };
 
@@ -464,30 +464,34 @@ async function confirmarReorden({ idEmpresa, nombreArchivo, archivoBase64, usuar
     if (errorModelo) motivos.push(errorModelo);
     const proveedor = buscarProveedor(fila.proveedor, catalogos.proveedores);
     if (!proveedor) motivos.push('PROVEEDOR_NO_RECONOCIDO');
-    let clasificacion = datos.clasificacion;
+    const clasificacionFicha = texto(fichaErp?.CODIGO_CLASIFICACION);
+    const moduloFicha = !sueltos && /^[03-9]$/.test(clasificacionFicha);
+    let clasificacion = moduloFicha ? clasificacionFicha : datos.clasificacion;
+    const sexoFicha = texto(fichaErp?.SEXO).toUpperCase();
     let moduloStock;
-    if (!sueltos && !sexoPorClasificacion[clasificacion] && Number(idEmpresa) === 1 && atributos?.CODIGO_ERP) {
+    if (!sueltos && !moduloFicha && !sexoPorClasificacion[clasificacion] && Number(idEmpresa) === 1 && atributos?.CODIGO_ERP) {
       modulosStock ||= require('./productosErpSync.service').obtenerModulosStockVicbor();
       moduloStock = (await modulosStock).get(`${fila.codigoAlfa}|${texto(atributos.CODIGO_ERP)}`);
       if (moduloStock?.curva === datos.curva && sexoPorClasificacion[moduloStock.clasificacion]) {
         clasificacion = moduloStock.clasificacion;
       }
     }
-    if (!sueltos && !sexoPorClasificacion[clasificacion]) motivos.push(`CLASIFICACION_${clasificacion || 'VACIA'}_NO_CONFIGURADA`);
+    if (!sueltos && !(moduloFicha && sexoFicha) && !sexoPorClasificacion[clasificacion]) motivos.push(`CLASIFICACION_${clasificacion || 'VACIA'}_NO_CONFIGURADA`);
     const marca = marcas.get(normalizar(modelo?.MARCA_MODELO));
     if (!marca) motivos.push('MARCA_NO_ENCONTRADA');
     if (motivos.length) {
       rechazados.push({ numeroFila: fila.numeroFila, codigoAlfa: fila.codigoAlfa, motivos });
       continue;
     }
-    const codigoDeporte = texto(fichaErp?.CODIGO_DEPORTE).toUpperCase() || fila.codigoDeporte ||
+    const deporteFicha = texto(fichaErp?.CODIGO_DEPORTE).toUpperCase();
+    const codigoDeporte = (deporteFicha === 'N/A' ? '' : deporteFicha) || fila.codigoDeporte ||
       (Number(idEmpresa) === 1 && normalizar(modelo.MARCA_MODELO) === 'ATOMIK' &&
         normalizar(modelo.CODIGO_MODELO) === '131584' ? 'TRN' : 'N/A');
     if (!deportes.has(codigoDeporte)) deportes.set(codigoDeporte, buscarDeporte(codigoDeporte, idEmpresa));
     if (!await deportes.get(codigoDeporte)) {
       rechazados.push({
         numeroFila: fila.numeroFila, codigoAlfa: fila.codigoAlfa,
-        motivos: [`Modelo ${modelo.CODIGO_MODELO}: deporte ${codigoDeporte} inexistente o inactivo en el maestro`],
+        motivos: [codigoDeporte === 'N/A' ? `Modelo ${modelo.CODIGO_MODELO}: falta CODIGO_DEPORTE. Completalo en el maestro de productos o en la columna CODIGO_DEPORTE del Excel.` : `Modelo ${modelo.CODIGO_MODELO}: deporte ${codigoDeporte} inexistente o inactivo en el maestro`],
       });
       continue;
     }
@@ -528,9 +532,9 @@ async function confirmarReorden({ idEmpresa, nombreArchivo, archivoBase64, usuar
       codigoSubgrupo: atributos.CODIGO_SUBGRUPO,
       codigoLinea: atributos.CODIGO_LINEA,
       codigoDeporte,
-      codigoEdad: sueltos ? texto(fichaErp?.CODIGO_EDAD) || '6' : '6',
-      sexo: sueltos ? texto(fichaErp?.SEXO) || 'UNI' : sexoPorClasificacion[clasificacion],
-      codigoPais: sueltos ? texto(fichaErp?.CODIGO_PAIS) || '58' : '58',
+      codigoEdad: texto(fichaErp?.CODIGO_EDAD) || '6',
+      sexo: sexoFicha || (sueltos ? 'UNI' : sexoPorClasificacion[clasificacion]),
+      codigoPais: texto(fichaErp?.CODIGO_PAIS) || '58',
       codigoClasificacion: clasificacion,
       codigoColor: datos.color,
       codigoModulo: sueltos ? undefined : datos.curva,

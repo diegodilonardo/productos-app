@@ -171,6 +171,18 @@ async function sugerirCodigoModelo(idEmpresa, filtros) {
   }
   const prefijoDisciplina = normalizar(filtros.prefijoDisciplina);
   if (!marca || !rubro) throw Object.assign(new Error('Seleccione marca y rubro antes de sugerir el modelo.'), { status: 400 });
+  if (['ENZO', 'CROMIC'].includes(marca)) {
+    const ocupadosEnzo = await repository.codigosOcupados(idEmpresa, 'MODELO');
+    const codigos = [...ocupadosEnzo, ...(filtros.ocupadosAdicionales || [])];
+    const mayor = codigos.reduce((maximo, codigo) => {
+      const coincidencia = /^EN(\d{4})$/.exec(normalizar(codigo));
+      return coincidencia ? Math.max(maximo, Number(coincidencia[1])) : maximo;
+    }, 0);
+    if (mayor >= 9999) {
+      throw Object.assign(new Error('Se agotó la serie EN0001 a EN9999.'), { status: 409 });
+    }
+    return 'EN' + String(mayor + 1).padStart(4, '0');
+  }
   const modelos = await repository.listarModelosParaSugerencia(idEmpresa);
   const modelosVigentes = modelos.filter(x => x.REUTILIZABLE !== true && x.REUTILIZABLE !== 1);
   const anuladosDisponibles = modelos.filter(x => x.REUTILIZABLE === true || x.REUTILIZABLE === 1);
@@ -276,7 +288,9 @@ async function crear({ idEmpresa, usuario, cuerpo }) {
   let nombre = normalizarNombre(cuerpo.nombre);
   const licenciaModelo = normalizarLicencia(cuerpo.licencia);
   const disciplinaModelo = licenciaModelo === 'SIN LICENCIA' ? normalizarDisciplina(cuerpo.disciplina) : 'SIN DISCIPLINA';
-  const codigo = normalizar(cuerpo.codigo) || await sugerirCodigo(idEmpresa, tipo);
+  const codigo = normalizar(cuerpo.codigo) || await (tipo === 'MODELO' && ['ENZO', 'CROMIC'].includes(normalizar(cuerpo.marca))
+    ? sugerirCodigoModelo(idEmpresa, cuerpo)
+    : sugerirCodigo(idEmpresa, tipo));
   if (!largos[tipo]) throw Object.assign(new Error('Debe indicar un tipo de maestro válido.'), { status: 400 });
   const largoValido = tipo === 'MODELO' ? codigo.length >= 1 && codigo.length <= largos[tipo] : codigo.length === largos[tipo];
   if (!/^[A-Z0-9]+$/.test(codigo) || !largoValido) {

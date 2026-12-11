@@ -248,21 +248,27 @@ router.post('/consulta/productos/desactivacion/reenviar', requerirEmpresa, reque
   } catch (error) { responderError(res, error); }
 });
 
-router.post('/consulta/productos/desactivacion/lote/vista', requerirEmpresa, requerirEscrituraEmpresa, async (req, res) => {
-  try {
-    const vista = await desactivacion.vistaBajaMultiple({ idEmpresa: req.idEmpresa, acceso: req.accesoEmpresa }, req.body?.codigos);
-    res.json({ ok: true, vista });
-  } catch (error) { responderError(res, error); }
-});
+function registrarLoteDisponibilidad(operacion, activar) {
+  const ruta = '/consulta/productos/' + operacion + '/lote';
+  router.post(ruta + '/vista', requerirEmpresa, requerirEscrituraEmpresa, async (req, res) => {
+    try {
+      const contexto = { idEmpresa: req.idEmpresa, acceso: req.accesoEmpresa };
+      const vista = await desactivacion.vistaBajaMultiple(contexto, req.body?.codigos, activar);
+      res.json({ ok: true, vista });
+    } catch (error) { responderError(res, error); }
+  });
 
-router.post('/consulta/productos/desactivacion/lote/enviar', requerirEmpresa, requerirEscrituraEmpresa, async (req, res) => {
-  try {
-    const archivos = await desactivacion.enviarBajaMultiple(
-      { idEmpresa: req.idEmpresa, acceso: req.accesoEmpresa }, req.body?.codigos, req.body?.sueltos
-    );
-    res.json({ ok: true, archivos });
-  } catch (error) { responderError(res, error); }
-});
+  router.post(ruta + '/enviar', requerirEmpresa, requerirEscrituraEmpresa, async (req, res) => {
+    try {
+      const contexto = { idEmpresa: req.idEmpresa, acceso: req.accesoEmpresa };
+      const archivos = await desactivacion.enviarBajaMultiple(contexto, req.body?.codigos, req.body?.sueltos, activar);
+      res.json({ ok: true, archivos });
+    } catch (error) { responderError(res, error); }
+  });
+}
+
+registrarLoteDisponibilidad('desactivacion', false);
+registrarLoteDisponibilidad('activacion', true);
 
 router.get('/consulta/productos/exportar', requerirEmpresa, async (req, res) => {
   try {

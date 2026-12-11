@@ -449,6 +449,10 @@
           id="resumenConsultaMaestros"
           class="small text-secondary"
         >Seleccione un maestro para consultar.</div></div><div class="d-flex flex-wrap gap-2">
+      <select id="operacionDisponibilidad" class="form-select w-auto d-none" aria-label="Operación para los productos seleccionados">
+        <option value="baja">Dar de baja</option>
+        <option value="activacion">Reactivar</option>
+      </select>
       <button id="btnPrepararBajaMultiple" class="btn btn-outline-danger d-none" type="button" disabled>Preparar baja (0)</button>
       <button id="btnLimpiarBajaMultiple" class="btn btn-outline-secondary d-none" type="button">Limpiar selección</button>
       <button

@@ -1376,12 +1376,12 @@ async function exportar(idAlta, datosEntrada = {}) {
   return require('./controlExportacionAlta.service').ejecutar(idAlta, () => exportarConControl(idAlta, datosEntrada));
 }
 
-async function exportarConControl(idAlta, datosEntrada = {}) {
+async function prepararDbiAlta(idAlta, datosEntrada, { reconciliarERP }) {
   await require('./maestrosPendientes.service').comprobarAlta(idAlta);
   const usuario = texto(datosEntrada.usuario) || "SISTEMA";
 
   const preparacion = await prepararExportacion(idAlta, {
-    reconciliarERP: true,
+    reconciliarERP,
     usuario,
   });
 
@@ -1507,10 +1507,6 @@ async function exportarConControl(idAlta, datosEntrada = {}) {
   const carpeta =
     process.env.EXPORT_PATH || path.join(process.cwd(), "salidas");
 
-  fs.mkdirSync(carpeta, {
-    recursive: true,
-  });
-
   const codigoAlta = limpiarNombreArchivo(alta.CODIGO_ALTA);
 
   const definiciones = [
@@ -1603,6 +1599,16 @@ async function exportarConControl(idAlta, datosEntrada = {}) {
       principal: false,
     },
   );
+
+  return { alta, detalles, registros, definiciones, rutaFTP, carpeta, usuario,
+    registrosRELFORMU, registrosRELACION, registrosMODELOS, registrosPRIMERAS_SEGUNDAS };
+}
+
+async function exportarConControl(idAlta, datosEntrada = {}) {
+  const { alta, detalles, registros, definiciones, rutaFTP, carpeta, usuario,
+    registrosRELFORMU, registrosRELACION, registrosMODELOS, registrosPRIMERAS_SEGUNDAS } =
+    await prepararDbiAlta(idAlta, datosEntrada, { reconciliarERP: true });
+  fs.mkdirSync(carpeta, { recursive: true });
 
   for (const definicion of definiciones) {
     definicion.archivoDBF = `${definicion.nombreBase}.DBF`;
@@ -1932,6 +1938,7 @@ module.exports = {
   exportarPreviewExcel,
 
   exportar,
+  prepararDbiAlta,
 
   regenerarArchivosAlta,
 

@@ -963,7 +963,7 @@ async function existeArchivo(rutaRemota, nombreRemoto) {
 
 const { Readable } = require('node:stream');
 const operacionesCarpeta = new Set();
-const esDbiBaja = nombre => /^PRODS_DESAC_(STOCK|PRODBASE)\.DBI(?:\.tmp)?$/i.test(nombre);
+const esDbiBaja = nombre => /^PRODS_(?:DESAC|ACT)_(STOCK|PRODBASE)\.DBI(?:\.tmp)?$/i.test(nombre);
 
 async function conCarpetaReservada(carpeta, operacion) {
     const clave = carpeta.toUpperCase();
@@ -978,10 +978,25 @@ async function conCarpetaReservada(carpeta, operacion) {
     }
 }
 
+async function enviarLoteAltas(carpeta, archivos) {
+    const config = obtenerConfiguracion();
+    return conCarpetaReservada(carpeta, () => ejecutarConCircuitBreaker(config, async () => {
+        const cliente = new ftp.Client(config.timeout);
+        try {
+            const { host, port, user, password, secure } = config;
+            await cliente.access({ host, port, user, password, secure });
+            await cliente.cd(carpeta);
+            await require('./ftpAltasLote').publicarLote(cliente, archivos);
+        } finally {
+            cliente.close();
+        }
+    }));
+}
+
 async function enviarDbiBaja(rutaRemota, archivos) {
     const carpeta = texto(rutaRemota).replace(/\\+/g, '/').replace(/\/+$/g, '');
     if (!carpeta || !archivos.length || archivos.some(archivo => !esDbiBaja(archivo.nombre))) {
-        throw new Error('El destino o los archivos de baja no son válidos.');
+        throw new Error('El destino o los archivos de disponibilidad no son válidos.');
     }
     const config = obtenerConfiguracion();
     return conCarpetaReservada(carpeta, () => ejecutarConCircuitBreaker(config, async () => {
@@ -993,13 +1008,14 @@ async function enviarDbiBaja(rutaRemota, archivos) {
             const { host, port, user, password, secure } = config;
             await cliente.access({ host, port, user, password, secure });
             await cliente.cd(carpeta);
-            if ((await cliente.list()).some(archivo => esDbiBaja(archivo.name))) {
-                throw Object.assign(new Error('Hay archivos de baja pendientes en el FTP. Esperá a que Presea los procese.'), { status: 409 });
-            }
+            await require('./ftpAltasLote').verificarCarpetaLibre(cliente);
             for (const { nombre, contenido } of archivos) {
                 const temporal = `${nombre}.tmp`;
                 temporales.push(temporal);
                 await cliente.uploadFrom(Readable.from([contenido]), temporal);
+            }
+            if ((await cliente.list()).some(item => /\.dbi$/i.test(item.name))) {
+                throw new Error('Aparecieron DBI pendientes en el FTP. Volvé a revisar el envío.');
             }
             for (const { nombre } of archivos) {
                 publicacionIniciada = true;
@@ -1070,6 +1086,7 @@ async function limpiarCarpeta(rutaRemota) {
                         if ((await cliente.list()).some(archivo => esDbiBaja(archivo.name))) {
                             throw Object.assign(new Error('Hay archivos de baja pendientes en el FTP. Esperá a que Presea los procese.'), { status: 409 });
                         }
+                        await require('./ftpAltasLote').verificarCarpetaLibre(cliente);
                         await cliente.clearWorkingDir();
 
                         return {
@@ -1287,6 +1304,7 @@ module.exports = {
     subirArchivo,
     existeArchivo,
     enviarDbiBaja,
+    enviarLoteAltas,
     limpiarCarpeta,
     descargarArchivos
 };

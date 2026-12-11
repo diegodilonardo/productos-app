@@ -30,9 +30,8 @@ async function ejecutar(idAlta, operacion) {
     ), { status: 409 });
     const pendientes = await new sql.Request(transaction)
       .input('ID_EMPRESA', sql.Int, alta.ID_EMPRESA)
-      .input('ID_ALTA', sql.Int, Number(idAlta))
       .query(`SELECT ID_ALTA,CODIGO_ALTA FROM dbo.ALTAS_PRODUCTOS
-        WHERE ID_EMPRESA=@ID_EMPRESA AND ID_ALTA<>@ID_ALTA AND ESTADO='EXPORTADO'
+        WHERE ID_EMPRESA=@ID_EMPRESA AND ESTADO IN ('EXPORTADO','PARCIAL_ERP')
         ORDER BY ID_ALTA;`);
     validarPendientes(pendientes.recordset);
     return await operacion();

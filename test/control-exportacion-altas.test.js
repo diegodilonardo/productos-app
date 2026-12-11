@@ -11,7 +11,7 @@ test('exportación bloqueada identifica altas enviadas pendientes de Presea', ()
 
 test('el control se limita a la empresa y protege envíos simultáneos antes del FTP', () => {
   const fuente = fs.readFileSync(path.join(__dirname, '../src/services/controlExportacionAlta.service.js'), 'utf8');
-  assert.match(fuente, /WHERE ID_EMPRESA=@ID_EMPRESA AND ID_ALTA<>@ID_ALTA AND ESTADO='EXPORTADO'/);
+  assert.match(fuente, /WHERE ID_EMPRESA=@ID_EMPRESA AND ESTADO IN \('EXPORTADO','PARCIAL_ERP'\)/);
   assert.match(fuente, /sp_getapplock/);
   assert.match(fuente, /LockTimeout=0/);
   assert.ok(fuente.indexOf('validarPendientes(pendientes.recordset)') < fuente.indexOf('return await operacion()'));

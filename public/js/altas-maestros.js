@@ -285,7 +285,7 @@ function renderConsultaMaestros() {
       if (!producto) return;
       const { stockInactivo, prodbase: estadoProdbase, confirmado: prodbaseConfirmado, diferencia } =
         consultarDisponibilidadProducto(producto);
-      if (!stockInactivo && estadoProdbase !== true && !prodbaseConfirmado && !producto.BAJA_PENDIENTE) return;
+      if (!stockInactivo && estadoProdbase !== true && !prodbaseConfirmado && !producto.BAJA_PENDIENTE && !producto.ACTIVACION_PENDIENTE) return;
       const disponibilidad = fila.cells[4];
       disponibilidad.querySelector('.badge').textContent = stockInactivo ? 'STOCK inhabilitado' : 'STOCK habilitado';
       const agregarEstado = (mensaje, estilo) => {
@@ -306,11 +306,17 @@ function renderConsultaMaestros() {
       } else {
         agregarEstado('PRODBASE sin verificar', 'warning');
       }
+      if (producto.ACTIVACION_PENDIENTE) agregarEstado('Activación pendiente en Presea', 'warning');
       if (producto.BAJA_PENDIENTE) agregarEstado('Baja pendiente en Presea', 'warning');
     });
   }
   const botonLote = $('btnPrepararBajaMultiple');
   const permiteLote = tipo === 'PRODUCTOS' && puedeActualizarMaestros;
+  const operacion = $('operacionDisponibilidad');
+  operacion.classList.toggle('d-none', !permiteLote);
+  const activar = operacion.value === 'activacion';
+  botonLote.classList.toggle('btn-outline-success', activar);
+  botonLote.classList.toggle('btn-outline-danger', !activar);
   botonLote.classList.toggle('d-none', !permiteLote);
   actualizarBotonBajaMultiple();
   if (permiteLote) {
@@ -320,7 +326,7 @@ function renderConsultaMaestros() {
     const casillaPagina = document.createElement('input');
     casillaPagina.type = 'checkbox';
     casillaPagina.className = 'form-check-input';
-    casillaPagina.setAttribute('aria-label', 'Seleccionar productos de esta página para baja');
+    casillaPagina.setAttribute('aria-label', 'Seleccionar productos de esta página');
     casillaPagina.title = 'Seleccionar productos de esta página';
     seleccionar.append(casillaPagina);
     const casillasPagina = [];
@@ -344,12 +350,14 @@ function renderConsultaMaestros() {
           !['MODULO', 'PAR_SUELTO', 'PRIMERA', 'SEGUNDA'].includes(tipoProducto)) return;
       const bajaCompleta = producto.ESTADO_PRODUCTO === 'INHABILITADO' &&
         (producto.PRODBASE_INHABILITADO ?? Boolean(producto.PRODBASE_BAJA_CONFIRMADA));
-      if (!bajaCompleta && !producto.BAJA_PENDIENTE && producto.CODIGO_MARCA) {
+      if (producto.ACTIVACION_PENDIENTE) return;
+      const reactivable = producto.ESTADO_PRODUCTO === 'INHABILITADO' || producto.PRODBASE_INHABILITADO === true;
+      if ((activar ? reactivable : !bajaCompleta) && !producto.BAJA_PENDIENTE && producto.CODIGO_MARCA) {
         const casilla = document.createElement('input');
         casilla.type = 'checkbox';
         casilla.className = 'form-check-input';
         casilla.value = producto.CODIGO_ALFA;
-        casilla.setAttribute('aria-label', `Seleccionar ${producto.CODIGO_ALFA} para baja`);
+        casilla.setAttribute('aria-label', `Seleccionar ${producto.CODIGO_ALFA}`);
         casilla.checked = seleccionBajaMultiple.has(producto.CODIGO_ALFA);
         casilla.onchange = () => {
           if (casilla.checked) seleccionBajaMultiple.add(producto.CODIGO_ALFA);
@@ -366,7 +374,15 @@ function renderConsultaMaestros() {
       boton.textContent = producto.BAJA_PENDIENTE || producto.ESTADO_PRODUCTO === 'INHABILITADO'
         ? 'Consultar baja' : 'Preparar baja';
       boton.addEventListener('click', () => abrirDesactivacionProducto(producto.CODIGO_ALFA, boton));
-      celda.append(boton);
+      if (!bajaCompleta || producto.BAJA_PENDIENTE) celda.append(boton);
+      if (reactivable && !producto.BAJA_PENDIENTE && producto.CODIGO_MARCA) {
+        const reactivar = document.createElement('button');
+        reactivar.type = 'button';
+        reactivar.className = 'btn btn-sm btn-outline-success ms-1';
+        reactivar.textContent = 'Reactivar';
+        reactivar.onclick = () => abrirBajaMultiple(true, [producto.CODIGO_ALFA]);
+        celda.append(reactivar);
+      }
     });
     casillaPagina.onchange = () => {
       for (const casilla of casillasPagina) {
@@ -388,19 +404,24 @@ function renderConsultaMaestros() {
 function actualizarBotonBajaMultiple() {
   const boton = $('btnPrepararBajaMultiple');
   boton.disabled = seleccionBajaMultiple.size === 0;
-  boton.textContent = `Preparar baja (${seleccionBajaMultiple.size})`;
+  const accion = $('operacionDisponibilidad').value === 'activacion' ? 'Preparar activación' : 'Preparar baja';
+  boton.textContent = `${accion} (${seleccionBajaMultiple.size})`;
   $('btnLimpiarBajaMultiple').classList.toggle('d-none', boton.classList.contains('d-none') || boton.disabled);
 }
 
-async function abrirBajaMultiple() {
+async function abrirBajaMultiple(activar, codigos = [...seleccionBajaMultiple]) {
   const empresa = empresaValida();
-  const codigos = [...seleccionBajaMultiple];
   if (!empresa || !codigos.length) return;
-  const ruta = '/api/maestros/consulta/productos/desactivacion/lote';
+  const accion = activar ? 'activación' : 'baja';
+  const ruta = '/api/maestros/consulta/productos/' + (activar ? 'activacion' : 'desactivacion') + '/lote';
+  $('tituloBajaMultiple').textContent = 'Preparar ' + accion + ' de productos seleccionados';
   const dialogo = $('dialogoBajaMultiple');
   const detalle = $('detalleBajaMultiple');
   const aviso = $('avisoBajaMultiple');
   const enviar = $('btnEnviarBajaMultiple');
+  enviar.classList.toggle('btn-danger', !activar);
+  enviar.classList.toggle('btn-success', activar);
+  enviar.textContent = activar ? 'Enviar activación a Presea' : 'Enviar baja a Presea';
   detalle.replaceChildren();
   aviso.textContent = 'Verificando los productos seleccionados…';
   enviar.disabled = true;
@@ -420,7 +441,7 @@ async function abrirBajaMultiple() {
     if (vista.sueltos.length) {
       const titulo = document.createElement('p');
       titulo.className = 'fw-semibold mb-1';
-      titulo.textContent = 'Sueltos relacionados que también querés desactivar';
+      titulo.textContent = 'Sueltos relacionados que también querés ' + (activar ? 'reactivar' : 'desactivar');
       detalle.append(titulo);
     }
     for (const item of vista.sueltos) {
@@ -435,7 +456,7 @@ async function abrirBajaMultiple() {
       detalle.append(opcion);
     }
     aviso.textContent = vista.modulosSinRelaciones.length
-      ? `No se pudieron verificar los sueltos de ${vista.modulosSinRelaciones.join(', ')}. Para esos módulos se enviará solo la baja del módulo.`
+      ? `No se pudieron verificar los sueltos de ${vista.modulosSinRelaciones.join(', ')}. Para esos módulos se enviará solo la ${accion} del módulo.`
       : '';
     enviar.disabled = false;
     enviar.onclick = async () => {
@@ -446,7 +467,7 @@ async function abrirBajaMultiple() {
       const advertencia = compartidos.length
         ? `\nLos siguientes productos están vinculados a otras curvas activas: ${compartidos.map(item => item.codigoAlfa).join(', ')}.`
         : '';
-      if (!window.confirm(`¿Enviar a Presea la baja de ${codigos.length + sueltos.length} producto(s)?${advertencia}`)) return;
+      if (!window.confirm(`¿Enviar a Presea la ${accion} de ${codigos.length + sueltos.length} producto(s)?${advertencia}`)) return;
       enviar.disabled = true;
       aviso.textContent = 'Enviando lote a Presea…';
       try {
@@ -1197,7 +1218,11 @@ async function iniciar() {
   $('btnAnteriorConsultaMaestros').addEventListener('click', () => { paginaConsultaMaestros -= 1; renderConsultaMaestros(); });
   $('btnSiguienteConsultaMaestros').addEventListener('click', () => { paginaConsultaMaestros += 1; renderConsultaMaestros(); });
   $('btnExportarConsultaMaestros').addEventListener('click', exportarConsultaMaestros);
-  $('btnPrepararBajaMultiple').addEventListener('click', abrirBajaMultiple);
+  $('operacionDisponibilidad').addEventListener('change', () => {
+    seleccionBajaMultiple.clear();
+    renderConsultaMaestros();
+  });
+  $('btnPrepararBajaMultiple').addEventListener('click', () => abrirBajaMultiple($('operacionDisponibilidad').value === 'activacion'));
   $('btnLimpiarBajaMultiple').addEventListener('click', () => {
     seleccionBajaMultiple.clear();
     renderConsultaMaestros();

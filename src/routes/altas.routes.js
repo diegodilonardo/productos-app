@@ -432,6 +432,34 @@ router.get('/:id/exportacion/preview-excel', requerirAccesoAlta, async (req, res
    EXPORTAR DBI
    ============================================================ */
 
+router.post('/exportacion/lote', requerirEmpresa, requerirEscrituraEmpresa, async (req, res) => {
+    const { ids, firma } = req.body || {};
+    if (!Array.isArray(ids) || !ids.length || !ids.every(id => Number.isSafeInteger(id) && id > 0) ||
+        new Set(ids).size !== ids.length) {
+        return res.status(400).json({ ok: false, mensaje: 'Seleccioná altas válidas sin repetir.' });
+    }
+    try {
+        for (const id of ids) {
+            const solicitud = Object.create(req);
+            solicitud.params = { id };
+            let permitido = false;
+            await requerirAccesoAlta(solicitud, res, () => { permitido = true; });
+            if (!permitido) return;
+            if (Number(solicitud.idEmpresa) !== Number(req.idEmpresa)) {
+                return res.status(403).json({ ok: false, mensaje: 'Seleccioná altas de la empresa activa.' });
+            }
+            if (solicitud.altaSeguridad.ESTADO !== 'VALIDADO') {
+                return res.status(409).json({ ok: false, mensaje: 'El alta ' + id + ' ya no está validada.' });
+            }
+        }
+        const resultado = await require('../services/exportacionLote.service')
+            .procesarLote(ids, req.usuario.usuario, firma);
+        res.json({ ok: true, resultado });
+    } catch (error) {
+        res.status(error.status || 400).json({ ok: false, mensaje: error.message });
+    }
+});
+
 router.post('/:id/exportar', requerirAccesoAlta, requerirEscrituraEmpresa, async (req, res) => {
     try {
         const resultado =

@@ -2,7 +2,8 @@ const bajas = require('../repositories/desactivacionProductos.repository');
 const { existeArchivo } = require('./ftp.service');
 const { estadoProductoProdbase } = require('./prodbasePresea.service');
 
-const nombres = ['PRODS_DESAC_STOCK.DBI', 'PRODS_DESAC_PRODBASE.DBI'];
+const nombresBaja = ['PRODS_DESAC_STOCK.DBI', 'PRODS_DESAC_PRODBASE.DBI'];
+const nombresActivacion = ['PRODS_ACT_STOCK.DBI', 'PRODS_ACT_PRODBASE.DBI'];
 const normalizar = valor => String(valor ?? '').trim().toUpperCase();
 
 async function conciliarBajasProductos(idEmpresa, productos, estadosProdbase) {
@@ -15,9 +16,11 @@ async function conciliarBajasProductos(idEmpresa, productos, estadosProdbase) {
             const codigos = JSON.parse(envio.PRODUCTOS);
             const precios = JSON.parse(envio.PRODBASE);
             if (!codigos.length || precios.length !== codigos.length) continue;
+            const activar = precios[0]?.ACTIVACION === true;
+            const nombres = activar ? nombresActivacion : nombresBaja;
             const aplicado = codigos.every((codigo, i) => {
                 const producto = porCodigo.get(normalizar(codigo));
-                if (normalizar(producto?.C_ESTADIO) !== '9') return false;
+                if (!producto || normalizar(producto.C_ESTADIO) !== (activar ? '' : '9')) return false;
                 const precio = precios[i];
                 return estadoProductoProdbase(estadosProdbase, {
                     DETALLE_MARCA: producto.DETALLE_MARCA,
@@ -26,7 +29,7 @@ async function conciliarBajasProductos(idEmpresa, productos, estadosProdbase) {
                     CODIGO_ANO: precio.COD_ANO,
                     DETALLE_TEMPORADA: precio.DCOD_TEM,
                     DETALLE_COLOR: precio.COLOR,
-                }) === true;
+                }) === !activar;
             });
             if (!aplicado) continue;
             let quedanArchivos = false;
@@ -36,7 +39,7 @@ async function conciliarBajasProductos(idEmpresa, productos, estadosProdbase) {
                     break;
                 }
             }
-            if (!quedanArchivos) await bajas.liberarBajaConfirmada(envio.ID_ENVIO);
+            if (!quedanArchivos) await bajas.liberarBajaConfirmada(envio.ID_ENVIO, activar);
         } catch (error) {
             console.warn(`[BAJAS] No se pudo conciliar el envío ${envio.ID_ENVIO}: ${error.message}`);
         }

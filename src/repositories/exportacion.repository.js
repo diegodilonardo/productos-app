@@ -227,20 +227,11 @@ async function registrarExportacion(
     detalles,
     registrosERP,
     archivo,
-    usuario
+    usuario,
+    transaccionLote = null
 ) {
-
-    const pool =
-        await getConnection();
-
-
-    const transaction =
-        new sql.Transaction(
-            pool
-        );
-
-
-    await transaction.begin();
+    const transaction = transaccionLote || new sql.Transaction(await getConnection());
+    if (!transaccionLote) await transaction.begin();
 
 
     try {
@@ -912,7 +903,7 @@ async function registrarExportacion(
            COMMIT
            ==================================================== */
 
-        await transaction.commit();
+        if (!transaccionLote) await transaction.commit();
 
 
         return resultadoAlta.recordset[0];
@@ -926,7 +917,7 @@ async function registrarExportacion(
 
         try {
 
-            await transaction.rollback();
+            if (!transaccionLote) await transaction.rollback();
 
         } catch (errorRollback) {
 

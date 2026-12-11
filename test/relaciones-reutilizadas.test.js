@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const path = require('node:path');
 
 test('RELACION incluye primeras reutilizadas de otra alta sin duplicarlas', async () => {
-  const fuente = fs.readFileSync(path.join(__dirname, '../src/repositories/exportacion.repository.js'), 'utf8');
+  const fuente = fs.readFileSync(path.join(__dirname, '../src/repositories/exportacion.repository.js'), 'utf8').replaceAll('\r\n', '\n');
   const inicio = fuente.indexOf('async function completarRelacionesReutilizadas');
   const fin = fuente.indexOf('\n\n/*', inicio);
   let consulta;

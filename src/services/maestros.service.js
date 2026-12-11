@@ -792,16 +792,18 @@ async function consultarProductos({ idEmpresa, acceso, incluirBajas = false }) {
     bajas.listarProductosConBajaPendiente(idEmpresa),
     bajas.listarProductosConProdbaseConfirmado(idEmpresa),
   ]) : [[], []];
-  const pendientesPorCodigo = new Set(pendientes);
+  const pendientesPorCodigo = new Map(pendientes.map(fila => [fila.CODIGO_ALFA, fila.ACTIVACION === 'true']));
   const prodbasePorCodigo = new Map(confirmados.map(fila => [fila.CODIGO_ALFA, fila.FECHA]));
   return permitidos.map(producto => {
     const codigoAlfa = String(producto.CODIGO_ALFA || '').trim().toUpperCase();
-    const bajaPendiente = pendientesPorCodigo.has(codigoAlfa);
+    const bajaPendiente = pendientesPorCodigo.get(codigoAlfa) === false;
+    const activacionPendiente = pendientesPorCodigo.get(codigoAlfa) === true;
     const item = incluirBajas ? {
       ...producto,
       BAJA_PENDIENTE: bajaPendiente,
+      ACTIVACION_PENDIENTE: activacionPendiente,
       PRODBASE_INHABILITADO: estadoProductoProdbase(estadosProdbase, producto),
-      PRODBASE_BAJA_CONFIRMADA: bajaPendiente ? null : prodbasePorCodigo.get(codigoAlfa) || null,
+      PRODBASE_BAJA_CONFIRMADA: bajaPendiente || activacionPendiente ? null : prodbasePorCodigo.get(codigoAlfa) || null,
     } : producto;
     const tieneImagen = item.ID_ALTA && item.CODIGO_ANO && item.CODIGO_TEMPORADA && item.CODIGO_MODELO && item.CODIGO_COLOR;
     if (!tieneImagen) return { ...item, URL_IMAGEN: null };

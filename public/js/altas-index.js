@@ -89,7 +89,105 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 });
 
+const seleccionLote = new Set();
+
+function selectorLote(id, estado) {
+  if (estado !== 'VALIDADO') return '';
+  return `<label data-requiere-crear-alta class="small mt-1"><input type="checkbox"
+    class="form-check-input me-1" data-alta-lote="${escapar(id)}"
+    ${seleccionLote.has(Number(id)) ? 'checked' : ''}>Seleccionar</label>`;
+}
+
+function actualizarSelectorLote() {
+  const boton = document.getElementById('exportarLote');
+  boton.textContent = 'Exportar seleccionadas a Presea (' + seleccionLote.size + ')';
+  boton.disabled = !seleccionLote.size;
+  document.querySelectorAll('[data-alta-lote]').forEach(input => {
+    input.checked = seleccionLote.has(Number(input.dataset.altaLote));
+  });
+}
+
+async function consultarLote(ids, empresa, firma) {
+  const respuesta = await fetch('/api/altas/exportacion/lote', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-id-empresa': String(empresa) },
+    body: JSON.stringify({ ids, firma })
+  });
+  const data = await respuesta.json();
+  if (!respuesta.ok || !data.ok) throw new Error(data.mensaje || 'No se pudo procesar el lote.');
+  return data.resultado;
+}
+
+function mostrarDestinosLote(resumen) {
+  document.getElementById('destinosLote').innerHTML = resumen.map(grupo => `
+    <section class="border rounded p-3 mb-2">
+      <strong>${escapar(grupo.destino)}</strong>
+      <div class="small my-2">${grupo.altas.map(alta => escapar(alta.codigo)).join(' · ')}</div>
+      ${grupo.archivos.map(archivo => `<div class="d-flex justify-content-between gap-3 small">
+        <span>${escapar(archivo.nombre)}</span><span>${archivo.cantidad} registros</span></div>`).join('')}
+      ${grupo.error ? `<div class="text-danger mt-2">${escapar(grupo.error)}</div>` :
+        grupo.enviado ? '<div class="text-success mt-2">Enviado · Pendiente de confirmación en Presea</div>' : ''}
+    </section>`).join('');
+}
+
+async function revisarLote() {
+  const ids = [...seleccionLote];
+  const empresa = obtenerEmpresaActivaAltas();
+  const boton = document.getElementById('exportarLote');
+  const dialogo = document.getElementById('resumenLote');
+  const enviar = document.getElementById('confirmarLote');
+  const cerrar = document.getElementById('cerrarLote');
+  boton.disabled = true;
+  try {
+    const preview = await consultarLote(ids, empresa);
+    if (empresa !== obtenerEmpresaActivaAltas()) return;
+    mostrarDestinosLote(preview.resumen);
+    cerrar.textContent = 'Cancelar';
+    cerrar.onclick = () => dialogo.close();
+    enviar.hidden = false;
+    enviar.disabled = false;
+    enviar.onclick = async () => {
+      if (empresa !== obtenerEmpresaActivaAltas() || enviar.disabled) return;
+      enviar.disabled = true;
+      enviar.textContent = 'Enviando…';
+      cerrar.disabled = true;
+      dialogo.oncancel = event => event.preventDefault();
+      try {
+        const resultado = await consultarLote(ids, empresa, preview.firma);
+        mostrarDestinosLote(resultado.resumen);
+        for (const grupo of resultado.resumen) {
+          if (grupo.enviado) grupo.altas.forEach(alta => seleccionLote.delete(Number(alta.id)));
+        }
+        await cargarAltas();
+      } catch (error) {
+        document.getElementById('destinosLote').textContent = error.message;
+      } finally {
+        enviar.hidden = true;
+        enviar.textContent = 'Enviar DBI a Presea';
+        cerrar.disabled = false;
+        cerrar.textContent = 'Cerrar';
+        dialogo.oncancel = null;
+        actualizarSelectorLote();
+      }
+    };
+    dialogo.showModal();
+  } catch (error) {
+    mostrarAlerta(error.message, 'warning');
+  } finally {
+    actualizarSelectorLote();
+  }
+}
+
 async function iniciarPantallaAltas() {
+  document.getElementById('exportarLote').addEventListener('click', revisarLote);
+  document.addEventListener('change', event => {
+    const input = event.target.closest('[data-alta-lote]');
+    if (!input) return;
+    const id = Number(input.dataset.altaLote);
+    if (input.checked) seleccionLote.add(id);
+    else seleccionLote.delete(id);
+    actualizarSelectorLote();
+  });
   window.addEventListener(
     'app:empresa-cambiada',
     actualizarEmpresaAltas
@@ -326,6 +424,8 @@ function pintarPreviewReorden(resultado) {
 }
 
 function actualizarEmpresaAltas(event) {
+  seleccionLote.clear();
+  actualizarSelectorLote();
   event.preventDefault();
 
   altasCargadas = [];
@@ -381,6 +481,10 @@ async function cargarAltas() {
     altasCargadas =
       normalizarListaAltas(data);
 
+    const validas = new Set(altasCargadas.filter(alta => (alta.ESTADO ?? alta.estado) === 'VALIDADO')
+      .map(alta => Number(alta.ID_ALTA ?? alta.idAlta)));
+    for (const id of seleccionLote) if (!validas.has(id)) seleccionLote.delete(id);
+    actualizarSelectorLote();
     completarFiltrosAltas();
     pintarContadores();
     pintarAltasFiltradas();
@@ -771,6 +875,7 @@ function pintarTarjetasAltas(filas) {
           <div class="alta-summary-title">
             <div class="altas-code">${escapar(alta.CODIGO_ALTA ?? '-')}</div>
             <div class="altas-id">ID ${escapar(id ?? '-')}</div>
+            ${selectorLote(id, estado)}
           </div>
           <div class="d-flex flex-column align-items-end gap-1">
             <span class="badge ${claseEstado(estado)}">${escapar(estado)}</span>
@@ -876,6 +981,7 @@ function pintarTablaAltas(filas) {
 
     tr.innerHTML = `
       <td class="alta-cell">
+        ${selectorLote(id, estado)}
         <div class="altas-code">
           ${escapar(
             alta.CODIGO_ALTA ??

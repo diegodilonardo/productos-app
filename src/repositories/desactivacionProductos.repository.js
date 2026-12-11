@@ -33,7 +33,11 @@ async function obtenerBaja(ruta, idEmpresa) {
             FROM dbo.BAJAS_PRODUCTOS_PENDIENTES B
             WHERE B.RUTA_FTP = @RUTA AND B.ID_EMPRESA = @EMPRESA;
         `);
-    return resultado.recordset[0];
+    const pendiente = resultado.recordset[0];
+    if (pendiente && JSON.parse(pendiente.PRODBASE)[0]?.ACTIVACION) {
+        throw Object.assign(new Error('Hay una activación pendiente en Presea para esta carpeta.'), { status: 409 });
+    }
+    return pendiente;
 }
 
 async function actualizarReserva(idEnvio, enviada) {
@@ -48,12 +52,12 @@ async function listarProductosConBajaPendiente(idEmpresa) {
     const pool = await getConnection();
     const { recordset } = await pool.request().input('EMPRESA', sql.Int, idEmpresa).query(`
         IF OBJECT_ID('dbo.BAJAS_PRODUCTOS_PENDIENTES', 'U') IS NOT NULL
-            SELECT DISTINCT C.value AS CODIGO_ALFA
+            SELECT DISTINCT C.value AS CODIGO_ALFA, JSON_VALUE(B.PRODBASE, '$[0].ACTIVACION') AS ACTIVACION
             FROM dbo.BAJAS_PRODUCTOS_PENDIENTES B
             CROSS APPLY OPENJSON(B.PRODUCTOS) C
             WHERE B.ID_EMPRESA = @EMPRESA;
     `);
-    return (recordset || []).map(fila => fila.CODIGO_ALFA);
+    return recordset || [];
 }
 
 async function reservarReenvio(idAnterior, idNuevo) {
@@ -80,21 +84,24 @@ async function finalizarReenvio(idEnvio, precios) {
         `);
 }
 
-async function liberarBajaConfirmada(idEnvio) {
+async function liberarBajaConfirmada(idEnvio, activar = false) {
     const pool = await getConnection();
     const resultado = await pool.request().input('ENVIO', sql.UniqueIdentifier, idEnvio)
+        .input('ACTIVAR', sql.Bit, activar)
         .query(`
             DELETE B
             OUTPUT DELETED.ID_ENVIO, DELETED.ID_EMPRESA, DELETED.PRODUCTOS, DELETED.PRODBASE, SYSDATETIME()
             INTO dbo.BAJAS_PRODUCTOS_CONFIRMADAS (ID_ENVIO, ID_EMPRESA, PRODUCTOS, PRODBASE, FECHA_CONFIRMACION)
             FROM dbo.BAJAS_PRODUCTOS_PENDIENTES B
             WHERE B.ID_ENVIO = @ENVIO AND B.ENVIADO = 1
+              AND ISNULL(JSON_VALUE(B.PRODBASE, '$[0].ACTIVACION'), 'false') = CASE WHEN @ACTIVAR=1 THEN 'true' ELSE 'false' END
               AND NOT EXISTS (
                   SELECT 1 FROM OPENJSON(B.PRODUCTOS) C
                   WHERE NOT EXISTS (
                       SELECT 1 FROM dbo.PRODUCTOS P
                       WHERE P.ID_EMPRESA = B.ID_EMPRESA AND P.CODIGO_ALFA = C.value
-                        AND LTRIM(RTRIM(P.C_ESTADIO)) = '9'
+                        AND ((@ACTIVAR=0 AND LTRIM(RTRIM(P.C_ESTADIO)) = '9')
+                          OR (@ACTIVAR=1 AND LTRIM(RTRIM(ISNULL(P.C_ESTADIO, ''))) = ''))
                   )
               );
         `);
@@ -117,11 +124,14 @@ async function listarProductosConProdbaseConfirmado(idEmpresa) {
     const pool = await getConnection();
     const { recordset } = await pool.request().input('EMPRESA', sql.Int, idEmpresa).query(`
         IF OBJECT_ID('dbo.BAJAS_PRODUCTOS_CONFIRMADAS', 'U') IS NOT NULL
-            SELECT C.value AS CODIGO_ALFA, MAX(B.FECHA_CONFIRMACION) AS FECHA
-            FROM dbo.BAJAS_PRODUCTOS_CONFIRMADAS B
-            CROSS APPLY OPENJSON(B.PRODUCTOS) C
-            WHERE B.ID_EMPRESA = @EMPRESA
-            GROUP BY C.value;
+            SELECT CODIGO_ALFA, FECHA FROM (
+                SELECT C.value AS CODIGO_ALFA, B.FECHA_CONFIRMACION AS FECHA,
+                    JSON_VALUE(B.PRODBASE, '$[0].ACTIVACION') AS ACTIVACION,
+                    ROW_NUMBER() OVER (PARTITION BY C.value ORDER BY B.FECHA_CONFIRMACION DESC) AS ORDEN
+                FROM dbo.BAJAS_PRODUCTOS_CONFIRMADAS B
+                CROSS APPLY OPENJSON(B.PRODUCTOS) C
+                WHERE B.ID_EMPRESA = @EMPRESA
+            ) ultimos WHERE ORDEN = 1 AND ISNULL(ACTIVACION, 'false') <> 'true';
     `);
     return recordset || [];
 }

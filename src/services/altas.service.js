@@ -929,18 +929,35 @@ function determinarRubroFact(
     );
 }
 
+function marcaFacturacion(codigoEmpresa, marca) {
+    return String(codigoEmpresa).trim() === '12000' ? 'ENZO' : marca;
+}
+
 async function resolverRubroFact(
     idEmpresa,
     marca,
     rubro,
     codigoClasificacion,
-    tipoProductoDetalle = null
+    tipoProductoDetalle = null,
+    codigoEmpresa = null
 ) {
     const tipoNormalizado = tipoProductoDetalle
         ? normalizarTipoProducto(tipoProductoDetalle)
         : ['1', '2'].includes(String(codigoClasificacion || '').trim())
             ? 'PAR_SUELTO'
             : 'MODULO';
+
+    if (String(codigoEmpresa).trim() === '12000') {
+        const modulo = tipoNormalizado === 'MODULO';
+        switch (normalizarTexto(rubro).toUpperCase()) {
+            case 'CALZADO': return modulo ? 'MOD_CALZ_ENZ' : 'CALZ_ENZ';
+            case 'ACCESORIOS': return modulo ? 'MOD_ACCE_ENZ' : 'ACCE_ENZ';
+            case 'INDUMENTARIA': return 'INDU_ENZ';
+            case 'POP': return 'POP_ENZ';
+            case 'PROMOCIONES Y AFINES': return 'PROM_ENZ';
+            default: throw new Error('RUBRO_FACT sin definir para ENZO / ' + rubro);
+        }
+    }
 
     const configuracion =
         await altasRepository.buscarConfiguracionRubroFact({
@@ -1840,33 +1857,37 @@ async function prepararDetalleProducto(
      */
     const clasificacionAplicada = clasificacionPrincipal;
 
+    const codigoEmpresaFact = alta.CODIGO_EMPRESA ??
+        await altasRepository.obtenerCodigoEmpresaFacturacion(idEmpresa);
+    const marcaFact = marcaFacturacion(codigoEmpresaFact, alta.DETALLE_MARCA);
+
     const rubroFactPrincipal =
         await resolverRubroFact(
             idEmpresa,
-            alta.DETALLE_MARCA,
+            marcaFact,
             alta.DETALLE_RUBRO,
             clasificacionAplicada.CODIGO_CLASIFICACION,
-            tipoProducto
+            tipoProducto, codigoEmpresaFact
         );
 
     const rubroFactSuelto =
         await resolverRubroFact(
             idEmpresa,
-            alta.DETALLE_MARCA,
+            marcaFact,
             alta.DETALLE_RUBRO,
             '1',
-            'PAR_SUELTO'
+            'PAR_SUELTO', codigoEmpresaFact
         );
 
     const [rubroFactPrincipalMaestro, rubroFactSueltoMaestro] =
         await Promise.all([
             altasRepository.buscarRubroFacturacion(
-                alta.DETALLE_MARCA,
+                marcaFact,
                 rubroFactPrincipal,
                 idEmpresa
             ),
             altasRepository.buscarRubroFacturacion(
-                alta.DETALLE_MARCA,
+                marcaFact,
                 rubroFactSuelto,
                 idEmpresa
             )
@@ -3648,6 +3669,7 @@ module.exports = {
         normalizarCodigoModeloCodigoAlfa,
         obtenerRubroCodigoAlfaHijoSegunPrincipal,
         determinarRubroFact,
+        marcaFacturacion,
         resolverRubroFact,
         expandirCombinatoriaCurvas
         ,clasificacionesPorCurva

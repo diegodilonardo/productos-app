@@ -3,7 +3,7 @@ const $ = id => document.getElementById(id);
 let vistaPreviaModelos = [];
 let consultaMaestros = [];
 let solicitudesMaestros = [];
-const seleccionBajaMultiple = new Set();
+const seleccionBajaMultiple = new Map();
 let paginaConsultaMaestros = 1;
 let solicitudMaestroPorConfirmar = null;
 let puedeAdministrarEan = false;
@@ -312,11 +312,7 @@ function renderConsultaMaestros() {
   }
   const botonLote = $('btnPrepararBajaMultiple');
   const permiteLote = tipo === 'PRODUCTOS' && puedeActualizarMaestros;
-  const operacion = $('operacionDisponibilidad');
-  operacion.classList.toggle('d-none', !permiteLote);
-  const activar = operacion.value === 'activacion';
-  botonLote.classList.toggle('btn-outline-success', activar);
-  botonLote.classList.toggle('btn-outline-danger', !activar);
+  $('btnPrepararActivacionMultiple').classList.toggle('d-none', !permiteLote);
   botonLote.classList.toggle('d-none', !permiteLote);
   actualizarBotonBajaMultiple();
   if (permiteLote) {
@@ -352,15 +348,17 @@ function renderConsultaMaestros() {
         (producto.PRODBASE_INHABILITADO ?? Boolean(producto.PRODBASE_BAJA_CONFIRMADA));
       if (producto.ACTIVACION_PENDIENTE) return;
       const reactivable = producto.ESTADO_PRODUCTO === 'INHABILITADO' || producto.PRODBASE_INHABILITADO === true;
-      if ((activar ? reactivable : !bajaCompleta) && !producto.BAJA_PENDIENTE && producto.CODIGO_MARCA) {
+      if ((reactivable || !bajaCompleta) && !producto.BAJA_PENDIENTE && producto.CODIGO_MARCA) {
         const casilla = document.createElement('input');
         casilla.type = 'checkbox';
         casilla.className = 'form-check-input';
         casilla.value = producto.CODIGO_ALFA;
+        casilla.disponibilidad = { activar: reactivable, baja: !bajaCompleta };
+        if (seleccionBajaMultiple.has(casilla.value)) seleccionBajaMultiple.set(casilla.value, casilla.disponibilidad);
         casilla.setAttribute('aria-label', `Seleccionar ${producto.CODIGO_ALFA}`);
         casilla.checked = seleccionBajaMultiple.has(producto.CODIGO_ALFA);
         casilla.onchange = () => {
-          if (casilla.checked) seleccionBajaMultiple.add(producto.CODIGO_ALFA);
+          if (casilla.checked) seleccionBajaMultiple.set(casilla.value, casilla.disponibilidad);
           else seleccionBajaMultiple.delete(producto.CODIGO_ALFA);
           actualizarCasillaPagina();
           actualizarBotonBajaMultiple();
@@ -387,13 +385,14 @@ function renderConsultaMaestros() {
     casillaPagina.onchange = () => {
       for (const casilla of casillasPagina) {
         casilla.checked = casillaPagina.checked;
-        if (casilla.checked) seleccionBajaMultiple.add(casilla.value);
+        if (casilla.checked) seleccionBajaMultiple.set(casilla.value, casilla.disponibilidad);
         else seleccionBajaMultiple.delete(casilla.value);
       }
       actualizarCasillaPagina();
       actualizarBotonBajaMultiple();
     };
     actualizarCasillaPagina();
+    actualizarBotonBajaMultiple();
   }
   $('resumenConsultaMaestros').textContent = `${filas.length} registro(s) encontrados`;
   $('rangoConsultaMaestros').textContent = filas.length ? `Mostrando ${inicio + 1}–${Math.min(inicio + filasPorPaginaConsulta, filas.length)} de ${filas.length}` : 'Sin resultados';
@@ -401,15 +400,24 @@ function renderConsultaMaestros() {
   $('btnAnteriorConsultaMaestros').disabled = paginaConsultaMaestros <= 1;
   $('btnSiguienteConsultaMaestros').disabled = paginaConsultaMaestros >= paginas;
 }
-function actualizarBotonBajaMultiple() {
-  const boton = $('btnPrepararBajaMultiple');
-  boton.disabled = seleccionBajaMultiple.size === 0;
-  const accion = $('operacionDisponibilidad').value === 'activacion' ? 'Preparar activación' : 'Preparar baja';
-  boton.textContent = `${accion} (${seleccionBajaMultiple.size})`;
-  $('btnLimpiarBajaMultiple').classList.toggle('d-none', boton.classList.contains('d-none') || boton.disabled);
+function codigosDisponibilidad(activar) {
+  return [...seleccionBajaMultiple]
+    .filter(([, opciones]) => activar ? opciones.activar : opciones.baja)
+    .map(([codigo]) => codigo);
 }
 
-async function abrirBajaMultiple(activar, codigos = [...seleccionBajaMultiple]) {
+function actualizarBotonBajaMultiple() {
+  for (const activar of [false, true]) {
+    const boton = $(activar ? 'btnPrepararActivacionMultiple' : 'btnPrepararBajaMultiple');
+    const cantidad = codigosDisponibilidad(activar).length;
+    boton.disabled = cantidad === 0;
+    boton.textContent = (activar ? 'Preparar activación' : 'Preparar baja') + ' (' + cantidad + ')';
+  }
+  $('btnLimpiarBajaMultiple').classList.toggle('d-none',
+    $('btnPrepararBajaMultiple').classList.contains('d-none') || !seleccionBajaMultiple.size);
+}
+
+async function abrirBajaMultiple(activar, codigos = codigosDisponibilidad(activar)) {
   const empresa = empresaValida();
   if (!empresa || !codigos.length) return;
   const accion = activar ? 'activación' : 'baja';
@@ -1218,11 +1226,8 @@ async function iniciar() {
   $('btnAnteriorConsultaMaestros').addEventListener('click', () => { paginaConsultaMaestros -= 1; renderConsultaMaestros(); });
   $('btnSiguienteConsultaMaestros').addEventListener('click', () => { paginaConsultaMaestros += 1; renderConsultaMaestros(); });
   $('btnExportarConsultaMaestros').addEventListener('click', exportarConsultaMaestros);
-  $('operacionDisponibilidad').addEventListener('change', () => {
-    seleccionBajaMultiple.clear();
-    renderConsultaMaestros();
-  });
-  $('btnPrepararBajaMultiple').addEventListener('click', () => abrirBajaMultiple($('operacionDisponibilidad').value === 'activacion'));
+  $('btnPrepararActivacionMultiple').addEventListener('click', () => abrirBajaMultiple(true));
+  $('btnPrepararBajaMultiple').addEventListener('click', () => abrirBajaMultiple(false));
   $('btnLimpiarBajaMultiple').addEventListener('click', () => {
     seleccionBajaMultiple.clear();
     renderConsultaMaestros();

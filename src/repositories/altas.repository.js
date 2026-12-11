@@ -866,6 +866,15 @@ async function buscarModulo(codigo, idEmpresa) {
    RUBRO FACTURACION
    ============================================================ */
 
+async function obtenerCodigoEmpresaFacturacion(idEmpresa) {
+  const pool = await getConnection();
+  const { recordset } = await pool.request()
+    .input('ID_EMPRESA', sql.Int, idEmpresa)
+    .query('SELECT CODIGO_EMPRESA FROM dbo.EMPRESAS WHERE ID_EMPRESA = @ID_EMPRESA');
+  if (!recordset.length) throw new Error('Empresa de facturacion inexistente.');
+  return recordset[0].CODIGO_EMPRESA;
+}
+
 async function buscarRubroFacturacion(marcaEmpresa, rubroFacturacion, idEmpresa) {
   const pool = await getConnection();
 
@@ -2075,6 +2084,7 @@ module.exports = {
   buscarTalle,
   buscarModulo,
 
+  obtenerCodigoEmpresaFacturacion,
   buscarRubroFacturacion,
   buscarConfiguracionRubroFact,
 

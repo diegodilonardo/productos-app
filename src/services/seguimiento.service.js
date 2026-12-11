@@ -1597,12 +1597,13 @@ const rutasFtpGtinPorEmpresa = Object.freeze({
     4: '/EAN/BAGUNZA',
 });
 
-function resolverRutaFtpGtin(idEmpresa) {
+function resolverRutaFtpGtin(idEmpresa, codigoEmpresa) {
+    if (String(codigoEmpresa ?? '').trim() === '12000') return '/EAN/ENZO';
     return rutasFtpGtinPorEmpresa[Number(idEmpresa)] || null;
 }
 
 async function enviarGtinDbiAPresea(clavesEntrada, contexto) {
-    const rutaFtp = resolverRutaFtpGtin(contexto.idEmpresa);
+    const rutaFtp = resolverRutaFtpGtin(contexto.idEmpresa, contexto.acceso?.codigoEmpresa);
     if (!rutaFtp) {
         throw new Error('La empresa seleccionada no tiene gestión de EAN habilitada ni una carpeta FTP configurada.');
     }

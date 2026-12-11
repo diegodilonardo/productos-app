@@ -203,6 +203,7 @@ test('la pantalla ofrece seguimiento EAN, filtros y descarga GS1', () => {
   assert.match(vista, /id="filtroTemporadaEan"/);
   assert.match(vista, /id="filtroAnoEan"/);
   assert.match(vista, /id="filtroRubroEan"/);
+  assert.match(vista, /id="filtroLicenciaEan"/);
   assert.match(vista, /id="filtroProveedorEan"/);
   assert.match(vista, /id="paginacionSeguimientoEan"/);
   assert.match(vista, /id="paginacionSeguimientoAltas"/);
@@ -239,7 +240,7 @@ test('la pantalla ofrece seguimiento EAN, filtros y descarga GS1', () => {
   assert.match(frontend, /claveMarcaEan/);
   assert.match(frontend, /filtro\.value = boton\.dataset\.filtroTarjetaEan/);
   assert.match(frontend, /visibles\.has\(claveProductoEan\(producto\)\) &&/);
-  assert.match(frontend, /\['filtroMarcaEan', 'filtroEstadoEan', 'filtroTemporadaEan', 'filtroAnoEan', 'filtroRubroEan', 'filtroProveedorEan'\][\s\S]*?addEventListener\('change', cambiarFiltroAltaEan\)/);
+  assert.match(frontend, /\['filtroMarcaEan', 'filtroEstadoEan', 'filtroTemporadaEan', 'filtroAnoEan', 'filtroRubroEan', 'filtroLicenciaEan', 'filtroProveedorEan'\][\s\S]*?addEventListener\('change', cambiarFiltroAltaEan\)/);
   assert.match(frontend, /claveProveedorEan/);
   assert.match(frontend, /Todos los proveedores/);
   assert.match(frontend, /CODIGO_PROVEEDOR/);

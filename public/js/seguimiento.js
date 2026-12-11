@@ -111,7 +111,10 @@ async function iniciarSeguimiento() {
     });
   });
   document.getElementById('buscarSeguimientoEan')?.addEventListener('input', cambiarFiltroAltaEan);
-  for (const id of ['filtroMarcaEan', 'filtroEstadoEan', 'filtroTemporadaEan', 'filtroAnoEan', 'filtroRubroEan', 'filtroProveedorEan']) {
+  for (const id of ['filtroMarcaEan', 'filtroRubroEan']) {
+    document.getElementById(id)?.addEventListener('change', poblarLicenciasEan);
+  }
+  for (const id of ['filtroMarcaEan', 'filtroEstadoEan', 'filtroTemporadaEan', 'filtroAnoEan', 'filtroRubroEan', 'filtroLicenciaEan', 'filtroProveedorEan']) {
     document.getElementById(id)?.addEventListener('change', cambiarFiltroAltaEan);
   }
   document.getElementById('paginacionSeguimientoEan')?.addEventListener('click', cambiarPaginaSeguimientoEan);
@@ -301,6 +304,7 @@ function pintarSeguimientoEan() {
   const temporada = document.getElementById('filtroTemporadaEan')?.value || '';
   const ano = document.getElementById('filtroAnoEan')?.value || '';
   const rubro = document.getElementById('filtroRubroEan')?.value || '';
+  const licencia = document.getElementById('filtroLicenciaEan')?.value || '';
   const proveedor = document.getElementById('filtroProveedorEan')?.value || '';
   const coincide = producto => {
     if (marca && claveMarcaEan(producto) !== marca) return false;
@@ -308,6 +312,7 @@ function pintarSeguimientoEan() {
     if (temporada && claveTemporadaEan(producto) !== temporada) return false;
     if (ano && normalizarFiltroEan(producto.CODIGO_ANO) !== ano) return false;
     if (rubro && claveRubroEan(producto) !== rubro) return false;
+    if (licencia && claveLicenciaEan(producto) !== licencia) return false;
     if (proveedor && claveProveedorEan(producto) !== proveedor) return false;
     if (!busqueda) return true;
     const valores = [producto.CODIGO_ALTA, producto.COD_ALFA, producto.CODIGO_ERP,
@@ -380,6 +385,24 @@ function claveMarcaEan(producto) {
   return normalizarFiltroEan(producto.CODIGO_MARCA || producto.DETALLE_MARCA);
 }
 
+function claveLicenciaEan(producto) {
+  const licencia = normalizarFiltroEan(producto.LICENCIA_ALTA);
+  return !licencia || licencia === '__SIN_LICENCIA__' ? 'SIN LICENCIA' : licencia;
+}
+
+function poblarLicenciasEan() {
+  const marca = document.getElementById('filtroMarcaEan')?.value;
+  const rubro = document.getElementById('filtroRubroEan')?.value;
+  const opciones = productosSeguimientoEan
+    .filter(producto => (!marca || claveMarcaEan(producto) === marca) &&
+      (!rubro || claveRubroEan(producto) === rubro))
+    .map(producto => {
+      const valor = claveLicenciaEan(producto);
+      return { valor, etiqueta: valor === 'SIN LICENCIA' ? 'Sin licencia' : valor };
+    });
+  poblarSelectSeguimientoEan('filtroLicenciaEan', 'Todas las licencias', opciones);
+}
+
 function claveProveedorEan(producto) {
   return normalizarFiltroEan(producto.CODIGO_PROVEEDOR || producto.DETALLE_PROVEEDOR);
 }
@@ -404,6 +427,7 @@ function poblarFiltrosSeguimientoEan() {
     valor: claveRubroEan(producto),
     etiqueta: producto.DETALLE_RUBRO || producto.CODIGO_RUBRO
   })));
+  poblarLicenciasEan();
   poblarSelectSeguimientoEan('filtroProveedorEan', 'Todos los proveedores', productosSeguimientoEan.map(producto => ({
     valor: claveProveedorEan(producto),
     etiqueta: [producto.CODIGO_PROVEEDOR, producto.DETALLE_PROVEEDOR]

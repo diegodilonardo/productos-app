@@ -133,12 +133,19 @@ async function conciliarModelosRegistrados(idEmpresa, usuario = 'SISTEMA') {
   return Number(r.recordset[0]?.CANTIDAD || 0);
 }
 
-async function codigosOcupados(idEmpresa, tipo) {
+async function codigosOcupados(idEmpresa, tipo, { incluirHistoricoEnzo = false } = {}) {
   const def = maestros[tipo];
   const pool = await getConnection();
   const r = await pool.request().input('ID_EMPRESA', sql.Int, idEmpresa).input('TIPO', sql.VarChar(20), tipo).query(`
     SELECT ${def.codigo} CODIGO FROM dbo.${def.tabla} M WHERE ${alcanceMaestro('M')}
-    UNION SELECT CODIGO FROM dbo.ALTAS_MAESTROS A WHERE ${alcanceMaestro('A')} AND TIPO=@TIPO AND ESTADO <> 'ANULADO'`);
+    UNION SELECT CODIGO FROM dbo.ALTAS_MAESTROS A WHERE ${alcanceMaestro('A')} AND TIPO=@TIPO AND ESTADO <> 'ANULADO'
+    ${incluirHistoricoEnzo ? `
+      UNION SELECT CODIGO_MODELO FROM dbo.ALTAS_PRODUCTOS_DETALLE WHERE ID_EMPRESA=@ID_EMPRESA
+      UNION
+      SELECT SUBSTRING(CODIGO_ALFA, PATINDEX('%EN[0-9][0-9][0-9][0-9]%', CODIGO_ALFA), 6)
+      FROM dbo.PRODUCTOS
+      WHERE ID_EMPRESA=@ID_EMPRESA AND CODIGO_ALFA LIKE '%EN[0-9][0-9][0-9][0-9]%'
+    ` : ''}`);
   return r.recordset.map(x => String(x.CODIGO || '').trim().toUpperCase());
 }
 

@@ -20,6 +20,7 @@ const encabezadosEsperados = [
   'DETALLE_CLASIFICACION',
   'DETALLE_COLOR',
   'CODIGO_ALFA',
+  'CODIGO',
   'CO_NEW',
   'MUESTRA',
   'COMENTARIO',
@@ -106,7 +107,7 @@ test('el Excel incluye la información adicional durante todo el circuito del Al
       assert.equal(hoja.getCell('E4').value, 'M1');
       assert.equal(hoja.getCell('F4').value, 'MODELO TEST');
       assert.deepEqual(
-        hoja.getRow(4).values.slice(13, 22),
+        hoja.getRow(4).values.slice(14, 23),
         ['CO-1', 'MUESTRA-1', 'Comentario', 'Corrección', 'Cuero', 'Goma', 'Cordón', 'Descripción extendida', 'FLOW-1']
       );
       assert.ok(
@@ -114,8 +115,8 @@ test('el Excel incluye la información adicional durante todo el circuito del Al
         'El CODIGO_ALFA no fue exportado en la columna L.'
       );
       assert.ok(
-        hoja.autoFilter === 'A3:Y3' ||
-        hoja.autoFilter?.to?.column === 25,
+        hoja.autoFilter === 'A3:Z3' ||
+        hoja.autoFilter?.to?.column === 26,
         `Rango de autofiltro inesperado: ${JSON.stringify(hoja.autoFilter)}`
       );
     }
@@ -202,8 +203,8 @@ test('los reportes separan módulos y pares sueltos de clasificación PRIMERA', 
   altasRepository.buscarAno = async () => ({ DETALLE_ANO: '2027' });
   imagenesAltaService.buscarImagenProducto = async () => null;
   altasRepository.obtenerDetalleAlta = async () => [
-    { TIPO_PRODUCTO_DETALLE: 'MODULO', GENERADO_AUTOMATICO: false, CODIGO_ALFA: 'MOD-1', DETALLE_MODULO: 'IS', PARES: 12 },
-    { TIPO_PRODUCTO_DETALLE: 'PAR_SUELTO', GENERADO_AUTOMATICO: true, CODIGO_ALFA: 'PRI-21', DETALLE_TALLE: '21', DETALLE_CLASIFICACION: 'PRIMERA', PARES: 1 },
+    { TIPO_PRODUCTO_DETALLE: 'MODULO', GENERADO_AUTOMATICO: false, CODIGO_ALFA: 'MOD-1', CODIGO_PRESEA: '000123', DETALLE_MODULO: 'IS', PARES: 12 },
+    { TIPO_PRODUCTO_DETALLE: 'PAR_SUELTO', GENERADO_AUTOMATICO: true, CODIGO_ALFA: 'PRI-21', CODIGO_PRESEA: '888889000070389', DETALLE_TALLE: '21', DETALLE_CLASIFICACION: 'PRIMERA', PARES: 1 },
     { TIPO_PRODUCTO_DETALLE: 'PAR_SUELTO', GENERADO_AUTOMATICO: true, CODIGO_ALFA: 'SEG-21', DETALLE_TALLE: '21', DETALLE_CLASIFICACION: 'SEGUNDA', PARES: 1 },
   ];
   try {
@@ -216,6 +217,8 @@ test('los reportes separan módulos y pares sueltos de clasificación PRIMERA', 
     assert.equal(libroModulos.worksheets[0].getCell('L4').value, 'MOD-1');
     assert.equal(libroSueltos.worksheets[0].getCell('L4').value, 'PRI-21');
     assert.equal(libroSueltos.worksheets[0].getCell('L5').value, null);
+    assert.equal(libroModulos.worksheets[0].getCell('M4').value, '000123');
+    assert.equal(libroSueltos.worksheets[0].getCell('M4').value, '888889000070389');
     assert.equal(modulos.nombreArchivo, 'ALTA_MODULOS_ALT-SEPARADA.xlsx');
     assert.equal(sueltos.nombreArchivo, 'ALTA_SUELTOS_ALT-SEPARADA.xlsx');
   } finally {

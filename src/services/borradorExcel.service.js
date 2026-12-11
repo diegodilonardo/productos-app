@@ -305,7 +305,7 @@ async function generarBorradorExcel(
 
 
     hoja.mergeCells(
-        'A1:Y2'
+        'A1:Z2'
     );
 
 
@@ -409,6 +409,7 @@ async function generarBorradorExcel(
         'DETALLE_CLASIFICACION',
         'DETALLE_COLOR',
         'CODIGO_ALFA',
+        'CODIGO',
         'CO_NEW',
         'MUESTRA',
         'COMENTARIO',
@@ -609,6 +610,9 @@ async function generarBorradorExcel(
             width: 28
         },
         {
+            key: 'codigo', width: 22
+        },
+        {
             key: 'coNew',
             width: 18
         },
@@ -687,6 +691,7 @@ async function generarBorradorExcel(
                     detalle.DETALLE_COLOR
                 ),
                 texto(detalle.CODIGO_ALFA),
+                texto(detalle.CODIGO_PRESEA),
                 texto(detalle.CO_NEW),
                 texto(detalle.MUESTRA),
                 texto(detalle.COMENTARIO),

@@ -423,6 +423,10 @@ async function obtenerDetalleAlta(idAlta) {
         .input("ID_ALTA", sql.BigInt, idAlta)
         .query(`
           SELECT D.*, P.C_ESTADIO,
+            COALESCE(
+              NULLIF(LTRIM(RTRIM(CONVERT(VARCHAR(30), P.CODIGO_ERP))), ''),
+              NULLIF(LTRIM(RTRIM(CONVERT(VARCHAR(30), P.CODIGO))), '')
+            ) AS CODIGO_PRESEA,
             CASE WHEN LTRIM(RTRIM(ISNULL(P.C_ESTADIO, ''))) = '9'
               THEN CONVERT(BIT, 1) ELSE CONVERT(BIT, 0) END AS INHABILITADO_PRESEA
           FROM dbo.ALTAS_PRODUCTOS_DETALLE D

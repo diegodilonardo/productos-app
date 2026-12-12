@@ -1038,6 +1038,19 @@ async function reconciliarExistenciaERPAlta(idAlta) {
     .request()
     .input("ID_ALTA", sql.Int, idAlta)
     .query(`
+      SELECT P.ID_EMPRESA, P.ID_PRODUCTO, P.TIPO_PRODUCTO, P.CODIGO_ALFA,
+        P.CODIGO, P.CODIGO_EAN, P.ACTIVO,
+        ${codigoAlfaERPComparable('P.CODIGO_ALFA')} AS CODIGO_ALFA_COMPARABLE
+      INTO #ProductosValidacionAlta
+      FROM dbo.PRODUCTOS P
+      WHERE EXISTS (
+        SELECT 1 FROM dbo.ALTAS_PRODUCTOS A
+        WHERE A.ID_ALTA = @ID_ALTA AND A.ID_EMPRESA = P.ID_EMPRESA
+      );
+
+      CREATE INDEX IX_ProductosValidacionAlta
+        ON #ProductosValidacionAlta (ID_EMPRESA, CODIGO_ALFA_COMPARABLE);
+
       UPDATE D
       SET
         D.ESTADO_VALIDACION = 'EXISTE_ERP',
@@ -1072,10 +1085,10 @@ async function reconciliarExistenciaERPAlta(idAlta) {
         SELECT TOP 1
           P0.CODIGO,
           P0.CODIGO_EAN
-        FROM dbo.PRODUCTOS AS P0
+        FROM #ProductosValidacionAlta P0
         WHERE
           P0.ID_EMPRESA = D.ID_EMPRESA
-          AND ${codigoAlfaERPComparable('P0.CODIGO_ALFA')} =
+          AND P0.CODIGO_ALFA_COMPARABLE =
               ${codigoAlfaERPComparable('D.CODIGO_ALFA')}
         ORDER BY
           CASE WHEN ISNULL(P0.ACTIVO, 0) = 1 THEN 0 ELSE 1 END,
@@ -1179,6 +1192,19 @@ async function obtenerValidacionesMasivasAlta(idAlta) {
     .request()
     .input('ID_ALTA', sql.BigInt, idAlta)
     .query(`
+      SELECT P.ID_EMPRESA, P.ID_PRODUCTO, P.TIPO_PRODUCTO, P.CODIGO_ALFA,
+        P.CODIGO, P.CODIGO_EAN, P.ACTIVO,
+        ${codigoAlfaERPComparable('P.CODIGO_ALFA')} AS CODIGO_ALFA_COMPARABLE
+      INTO #ProductosValidacionAlta
+      FROM dbo.PRODUCTOS P
+      WHERE EXISTS (
+        SELECT 1 FROM dbo.ALTAS_PRODUCTOS A
+        WHERE A.ID_ALTA = @ID_ALTA AND A.ID_EMPRESA = P.ID_EMPRESA
+      );
+
+      CREATE INDEX IX_ProductosValidacionAlta
+        ON #ProductosValidacionAlta (ID_EMPRESA, CODIGO_ALFA_COMPARABLE);
+
       SELECT
         D.ID_DETALLE,
         D.CODIGO_ALFA,
@@ -1220,9 +1246,9 @@ async function obtenerValidacionesMasivasAlta(idAlta) {
           P.CODIGO,
           P.CODIGO_EAN,
           P.ACTIVO
-        FROM dbo.PRODUCTOS P
+        FROM #ProductosValidacionAlta P
         WHERE P.ID_EMPRESA = D.ID_EMPRESA
-          AND ${codigoAlfaERPComparable('P.CODIGO_ALFA')} =
+          AND P.CODIGO_ALFA_COMPARABLE =
               ${codigoAlfaERPComparable('D.CODIGO_ALFA')}
         ORDER BY
           CASE WHEN ISNULL(P.ACTIVO, 0) = 1 THEN 0 ELSE 1 END,

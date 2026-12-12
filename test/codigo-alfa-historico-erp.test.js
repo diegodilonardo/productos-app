@@ -16,7 +16,9 @@ test('la conciliación ERP compara como equivalentes el cero de relleno y el esp
     'utf8'
   );
   assert.match(fuente, /codigoAlfaERPComparable\('CODIGO_ALFA'\)/);
-  assert.match(fuente, /codigoAlfaERPComparable\('P0\.CODIGO_ALFA'\)/);
+  assert.match(fuente, /codigoAlfaERPComparable\('P\.CODIGO_ALFA'\).*AS CODIGO_ALFA_COMPARABLE/);
+  assert.match(fuente, /P0\.CODIGO_ALFA_COMPARABLE =\s*\$\{codigoAlfaERPComparable\('D\.CODIGO_ALFA'\)\}/);
+  assert.match(fuente, /\bP\.CODIGO_ALFA_COMPARABLE =\s*\$\{codigoAlfaERPComparable\('D\.CODIGO_ALFA'\)\}/);
   assert.match(fuente, /codigoAlfaERPComparable\('P\.CODIGO_ALFA'\)/);
 });
 

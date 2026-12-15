@@ -2474,7 +2474,7 @@ async function cargarIndiceFobVicbor() {
   return precios;
 }
 
-function compararFilasFob(pedido, detalles, precios) {
+function compararFilasFob(pedido, detalles, precios, pedidosPorClave = null) {
   return detalles.map(detalle => {
     const esModulo = normalizarTipoProducto(detalle.TIPO_PRODUCTO) === 'MODULO';
     const curva = texto(esModulo ? detalle.CODIGO_MODULO_PEDIDO : detalle.CODIGO_TALLE);
@@ -2484,10 +2484,15 @@ function compararFilasFob(pedido, detalles, precios) {
     const temporada = texto(detalle.DETALLE_TEMPORADA);
     const color = texto(detalle.DETALLE_COLOR);
     const referencia = [marca, modelo, curva, ano, temporada, color];
-    const coincidencias = precios.get(claveFobVicbor(referencia)) ||
-      (!esModulo && texto(detalle.DETALLE_TALLE)
-        ? precios.get(claveFobVicbor([marca, modelo, detalle.DETALLE_TALLE, ano, temporada, color]))
-        : undefined);
+    let clave = claveFobVicbor(referencia);
+    if (!precios.has(clave) && !esModulo && texto(detalle.DETALLE_TALLE)) {
+      clave = claveFobVicbor([marca, modelo, detalle.DETALLE_TALLE, ano, temporada, color]);
+    }
+    const coincidencias = precios.get(clave);
+    if (coincidencias && referencia.every(Boolean) && pedidosPorClave) {
+      if (!pedidosPorClave.has(clave)) pedidosPorClave.set(clave, new Map());
+      pedidosPorClave.get(clave).set(pedido.ID_PEDIDO, pedido.CODIGO_PEDIDO || pedido.ID_PEDIDO);
+    }
     const valores = [...(coincidencias || [])];
     const fobPedido = texto(detalle.PRECIO_FOB_PAR) ? redondear4(detalle.PRECIO_FOB_PAR) : null;
     const fobPresea = valores.length === 1 ? valores[0] : null;
@@ -2512,7 +2517,7 @@ function compararFilasFob(pedido, detalles, precios) {
   });
 }
 
-function generarExcelComparacionFob(filas, nombreArchivo) {
+function generarExcelComparacionFob(filas, nombreArchivo, universo = []) {
   const conteo = new Map();
   for (const fila of filas) conteo.set(fila.ESTADO, (conteo.get(fila.ESTADO) || 0) + 1);
   const libro = XLSX.utils.book_new();
@@ -2529,6 +2534,11 @@ function generarExcelComparacionFob(filas, nombreArchivo) {
     porPedido.get(key).PRODUCTOS += 1;
   }
   XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet([...porPedido.values()]), 'Por pedido');
+  if (universo.length) {
+    const hojaProdbase = XLSX.utils.json_to_sheet(universo);
+    hojaProdbase['!autofilter'] = { ref: hojaProdbase['!ref'] };
+    XLSX.utils.book_append_sheet(libro, hojaProdbase, 'Universo PRODBASE');
+  }
   const hoja = XLSX.utils.json_to_sheet(filas);
   hoja['!autofilter'] = { ref: hoja['!ref'] };
   XLSX.utils.book_append_sheet(libro, hoja, 'Detalle');
@@ -2564,18 +2574,36 @@ async function compararFobPedidosVicbor(idEmpresa, accesoEmpresa, filtros = {}) 
 
   const precios = await cargarIndiceFobVicbor();
   const filas = [];
+  const pedidosPorClave = new Map();
   for (let inicio = 0; inicio < pedidos.length; inicio += 4) {
     const grupo = pedidos.slice(inicio, inicio + 4);
     const resultados = await Promise.all(grupo.map(async pedido => {
       const detalles = await pedidosRepository.obtenerDatosMasterPedido(pedido.ID_PEDIDO, empresa);
-      return detalles.length ? compararFilasFob({ ...pedido, DETALLE_MARCA: pedido.MARCA }, detalles, precios) : [{
+      return detalles.length ? compararFilasFob({ ...pedido, DETALLE_MARCA: pedido.MARCA }, detalles, precios, pedidosPorClave) : [{
         ID_PEDIDO: pedido.ID_PEDIDO, PEDIDO: pedido.CODIGO_PEDIDO, ORDEN: pedido.ORDEN,
         PROVEEDOR: pedido.CODIGO_PROVEEDOR, MONEDA: pedido.MONEDA, ESTADO: 'PEDIDO SIN PRODUCTOS'
       }];
     }));
     for (const resultado of resultados) filas.push(...resultado);
   }
-  return generarExcelComparacionFob(filas, 'COMPARACION_FOB_VICBOR.xlsx');
+  const accesoCompleto = accesoEmpresa.todasMarcas && accesoEmpresa.todosRubros && accesoEmpresa.todasLicencias;
+  const universo = [];
+  for (const [clave, valores] of precios) {
+    const vinculados = pedidosPorClave.get(clave);
+    if (!accesoCompleto && !vinculados) continue;
+    const [MARCA, MODELO, CURVA_TALLE, ANO, TEMPORADA, COLOR] = JSON.parse(clave);
+    const [importe] = valores;
+    const FOB_PRESEA = valores.size === 1 ? importe : null;
+    universo.push({
+      MARCA, MODELO, CURVA_TALLE, ANO, TEMPORADA, COLOR, FOB_PRESEA,
+      ESTADO_FOB: valores.size > 1 ? 'FOB AMBIGUO' : FOB_PRESEA > 0 ? 'CON FOB' : 'SIN FOB',
+      FOB_ENCONTRADOS: valores.size > 1 ? [...valores].map(v => v ?? 'Vacío').join(' / ') : '',
+      ESTADO_PEDIDOS: vinculados ? 'EN PEDIDOS FILTRADOS' : 'SIN PEDIDO EN LA SELECCIÓN',
+      CANTIDAD_PEDIDOS: vinculados?.size || 0,
+      PEDIDOS: vinculados ? [...vinculados.values()].join(' / ') : '',
+    });
+  }
+  return generarExcelComparacionFob(filas, 'COMPARACION_FOB_VICBOR.xlsx', universo);
 }
 
 async function exportarPrecFobDBI(idPedido, idEmpresa, usuarioAutenticado) {

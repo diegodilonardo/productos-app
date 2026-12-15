@@ -9,6 +9,7 @@ async function iniciarReportePedidos() {
     idEmpresaReporte = Number(event.detail?.idEmpresa) || null;
     if (idEmpresaReporte) {
       sessionStorage.setItem('pedidos.idEmpresa', String(idEmpresaReporte));
+      actualizarBotonComparacionFob();
       await cargarCatalogosReporte();
       await cargarReportePedidos(false);
     }
@@ -19,7 +20,8 @@ async function iniciarReportePedidos() {
   document.getElementById('verReporteResumen').addEventListener('click', () => cambiarTipoReporte('resumen'));
   document.getElementById('verReporteDetalle').addEventListener('click', () => cambiarTipoReporte('detalle'));
   document.getElementById('exportarReporteExcel').addEventListener('click', exportarReporteExcel);
-  document.getElementById('exportarPrecFobConsolidado').addEventListener('click', exportarPrecFobConsolidado);
+  document.getElementById('compararFobPedidos').addEventListener('click', () => exportarPrecFobConsolidado(true));
+  document.getElementById('exportarPrecFobConsolidado').addEventListener('click', () => exportarPrecFobConsolidado());
   const contexto = await apiReporte('/api/auth/me', false);
   const empresas = Array.isArray(contexto?.usuario?.empresas) ? contexto.usuario.empresas : [];
   const guardada = Number(sessionStorage.getItem('pedidos.idEmpresa'));
@@ -30,6 +32,7 @@ async function iniciarReportePedidos() {
     mostrarAlertaReporte('Seleccione una empresa desde la barra superior.');
     return;
   }
+  actualizarBotonComparacionFob();
   await cargarCatalogosReporte();
   await cargarReportePedidos(false);
 }
@@ -141,16 +144,21 @@ async function exportarReporteExcel() {
   }
 }
 
-async function exportarPrecFobConsolidado() {
-  const boton = document.getElementById('exportarPrecFobConsolidado');
+function actualizarBotonComparacionFob() {
+  document.getElementById('compararFobPedidos').classList.toggle('d-none', idEmpresaReporte !== 1);
+}
+
+async function exportarPrecFobConsolidado(comparar = false) {
+  const boton = document.getElementById(comparar ? 'compararFobPedidos' : 'exportarPrecFobConsolidado');
   const textoOriginal = boton.textContent;
   boton.disabled = true;
-  boton.textContent = 'Generando DBI...';
+  boton.textContent = comparar ? 'Comparando FOB...' : 'Generando DBI...';
   ocultarAlertaReporte();
   try {
     const params = parametrosReporte();
-    params.set('estado', 'VALIDADO');
-    const response = await fetch(`/api/pedidos/reportes/prec-fob?${params}`, {
+    if (!comparar) params.set('estado', 'VALIDADO');
+    const recurso = comparar ? '/api/pedidos/reportes/comparacion-fob' : '/api/pedidos/reportes/prec-fob';
+    const response = await fetch(`${recurso}?${params}`, {
       headers: { 'x-id-empresa': String(idEmpresaReporte) }
     });
     if (!response.ok) {
@@ -159,7 +167,7 @@ async function exportarPrecFobConsolidado() {
     }
     const blob = await response.blob();
     const disposition = response.headers.get('content-disposition') || '';
-    const nombre = disposition.match(/filename="?([^";]+)"?/i)?.[1] || 'PREC_FOB_CONSOLIDADO.DBI';
+    const nombre = disposition.match(/filename="?([^";]+)"?/i)?.[1] || (comparar ? 'COMPARACION_FOB_VICBOR.xlsx' : 'PREC_FOB_CONSOLIDADO.DBI');
     const url = URL.createObjectURL(blob);
     const enlace = document.createElement('a');
     enlace.href = url;

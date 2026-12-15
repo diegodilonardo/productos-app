@@ -73,6 +73,17 @@ router.get('/reportes/exportar', requerirEmpresa, requerirReportesEmpresa, async
   }
 });
 
+router.get('/reportes/comparacion-fob', requerirEmpresa, requerirReportesEmpresa, async (req, res) => {
+  try {
+    const resultado = await pedidosService.compararFobPedidosVicbor(req.idEmpresa, req.accesoEmpresa, req.query);
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.attachment(resultado.nombreArchivo);
+    return res.send(resultado.buffer);
+  } catch (error) {
+    return res.status(error.status || 400).json({ ok: false, mensaje: error.message });
+  }
+});
+
 router.get('/reportes/prec-fob', requerirEmpresa, requerirReportesEmpresa, async (req, res) => {
   try {
     const resultado = await pedidosService.exportarPrecFobConsolidado(

@@ -1006,6 +1006,7 @@ async function generarReportePedidos(idEmpresa, accesoEmpresa, filtros = {}) {
     return true;
   }).map(pedido => ({
     ID_PEDIDO: pedido.ID_PEDIDO,
+    TIPO_PEDIDO: pedido.TIPO_PEDIDO,
     CODIGO_PEDIDO: pedido.CODIGO_PEDIDO,
     PROVEEDOR: pedido.DETALLE_PROVEEDOR || pedido.CODIGO_PROVEEDOR || '-',
     CODIGO_PROVEEDOR: pedido.CODIGO_PROVEEDOR,
@@ -2454,33 +2455,27 @@ function crearDBFBuffer(registros, campos) {
   return buffer;
 }
 
-async function compararFobVicbor(idPedido, idEmpresa, accesoEmpresa) {
-  if (texto(accesoEmpresa?.codigoEmpresa) !== '0') {
-    throw Object.assign(new Error('La comparación FOB está disponible para VICBOR.'), { status: 403 });
-  }
-  const id = validarIdPedido(idPedido);
-  const empresa = validarIdEmpresa(idEmpresa);
-  const pedido = await pedidosRepository.obtenerPedidoPorId(id, empresa);
-  if (!pedido) throw Object.assign(new Error('Pedido no encontrado.'), { status: 404 });
-  exigirCircuitoImportado(pedido);
-  const detalles = await pedidosRepository.obtenerDatosMasterPedido(id, empresa);
-  if (!detalles.length) throw new Error('El pedido no contiene productos para comparar.');
+const claveFobVicbor = valores => JSON.stringify(valores.map(valor => texto(valor).toUpperCase()));
 
+async function cargarIndiceFobVicbor() {
   const { leerArchivoProdbaseVicbor } = require('./prodbasePresea.service');
   const contenido = await leerArchivoProdbaseVicbor();
-  const clave = valores => JSON.stringify(valores.map(valor => texto(valor).toUpperCase()));
   const precios = new Map();
   for (const linea of contenido.split(/\r?\n/)) {
     const [ano, curva, modelo, , temporada, marca, , , , fob, , , , color] = linea.split('|');
     if (![ano, curva, modelo, temporada, marca, color].every(valor => texto(valor))) continue;
-    const idPrecio = clave([marca, modelo, curva, ano, temporada, color]);
+    const idPrecio = claveFobVicbor([marca, modelo, curva, ano, temporada, color]);
     if (!precios.has(idPrecio)) precios.set(idPrecio, new Set());
     const importe = texto(fob).replace(',', '.');
     precios.get(idPrecio).add(/^\d+(?:\.\d+)?$/.test(importe) ? redondear4(importe) : null);
   }
   if (!precios.size) throw new Error('El maestro de precios de VICBOR está vacío o tiene un formato inválido.');
 
-  const filas = detalles.map(detalle => {
+  return precios;
+}
+
+function compararFilasFob(pedido, detalles, precios) {
+  return detalles.map(detalle => {
     const esModulo = normalizarTipoProducto(detalle.TIPO_PRODUCTO) === 'MODULO';
     const curva = texto(esModulo ? detalle.CODIGO_MODULO_PEDIDO : detalle.CODIGO_TALLE);
     const marca = texto(detalle.DETALLE_MARCA || pedido.DETALLE_MARCA);
@@ -2489,9 +2484,9 @@ async function compararFobVicbor(idPedido, idEmpresa, accesoEmpresa) {
     const temporada = texto(detalle.DETALLE_TEMPORADA);
     const color = texto(detalle.DETALLE_COLOR);
     const referencia = [marca, modelo, curva, ano, temporada, color];
-    const coincidencias = precios.get(clave(referencia)) ||
+    const coincidencias = precios.get(claveFobVicbor(referencia)) ||
       (!esModulo && texto(detalle.DETALLE_TALLE)
-        ? precios.get(clave([marca, modelo, detalle.DETALLE_TALLE, ano, temporada, color]))
+        ? precios.get(claveFobVicbor([marca, modelo, detalle.DETALLE_TALLE, ano, temporada, color]))
         : undefined);
     const valores = [...(coincidencias || [])];
     const fobPedido = texto(detalle.PRECIO_FOB_PAR) ? redondear4(detalle.PRECIO_FOB_PAR) : null;
@@ -2504,7 +2499,9 @@ async function compararFobVicbor(idPedido, idEmpresa, accesoEmpresa) {
     else if (!Number.isFinite(fobPedido) || fobPedido <= 0) estado = 'SIN FOB EN PEDIDO';
     else if (fobPedido !== fobPresea) estado = 'FOB DISTINTO';
     return {
-      ESTADO: estado, COD_ALFA: detalle.CODIGO_ALFA, MARCA: marca,
+      ID_PEDIDO: pedido.ID_PEDIDO, PEDIDO: pedido.CODIGO_PEDIDO,
+      ORDEN: pedido.NUMERO_ORDEN || pedido.ORDEN, PROVEEDOR: pedido.CODIGO_PROVEEDOR,
+      MONEDA: pedido.MONEDA, ESTADO: estado, COD_ALFA: detalle.CODIGO_ALFA, MARCA: marca,
       MODELO: modelo, CURVA_TALLE: curva, ANO: ano, TEMPORADA: temporada,
       COLOR: color, PAIS_PEDIDO: detalle.DETALLE_PAIS,
       FOB_PEDIDO_POR_PAR: Number.isFinite(fobPedido) ? fobPedido : null,
@@ -2513,15 +2510,72 @@ async function compararFobVicbor(idPedido, idEmpresa, accesoEmpresa) {
       FOB_ENCONTRADOS: valores.length > 1 ? valores.map(v => v ?? 'Vacío').join(' / ') : '',
     };
   });
+}
+
+function generarExcelComparacionFob(filas, nombreArchivo) {
   const conteo = new Map();
   for (const fila of filas) conteo.set(fila.ESTADO, (conteo.get(fila.ESTADO) || 0) + 1);
   const libro = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(
     [...conteo].map(([ESTADO, PRODUCTOS]) => ({ ESTADO, PRODUCTOS }))
   ), 'Resumen');
-  XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(filas), 'Detalle');
-  return { nombreArchivo: 'COMPARACION_FOB_PEDIDO_' + id + '.xlsx',
+  const porPedido = new Map();
+  for (const fila of filas) {
+    const key = JSON.stringify([fila.ID_PEDIDO, fila.ESTADO]);
+    if (!porPedido.has(key)) {
+      porPedido.set(key, { ID_PEDIDO: fila.ID_PEDIDO, PEDIDO: fila.PEDIDO, ORDEN: fila.ORDEN,
+        ESTADO: fila.ESTADO, PRODUCTOS: 0 });
+    }
+    porPedido.get(key).PRODUCTOS += 1;
+  }
+  XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet([...porPedido.values()]), 'Por pedido');
+  const hoja = XLSX.utils.json_to_sheet(filas);
+  hoja['!autofilter'] = { ref: hoja['!ref'] };
+  XLSX.utils.book_append_sheet(libro, hoja, 'Detalle');
+  return { nombreArchivo: nombreArchivo,
     buffer: XLSX.write(libro, { type: 'buffer', bookType: 'xlsx' }) };
+}
+
+async function compararFobVicbor(idPedido, idEmpresa, accesoEmpresa) {
+  if (texto(accesoEmpresa?.codigoEmpresa) !== '0') {
+    throw Object.assign(new Error('La comparación FOB está disponible para VICBOR.'), { status: 403 });
+  }
+  const id = validarIdPedido(idPedido);
+  const empresa = validarIdEmpresa(idEmpresa);
+  const pedido = await pedidosRepository.obtenerPedidoPorId(id, empresa);
+  if (!pedido) throw Object.assign(new Error('Pedido no encontrado.'), { status: 404 });
+  exigirCircuitoImportado(pedido);
+  const detalles = await pedidosRepository.obtenerDatosMasterPedido(id, empresa);
+  if (!detalles.length) throw new Error('El pedido no contiene productos para comparar.');
+
+  return generarExcelComparacionFob(compararFilasFob(pedido, detalles, await cargarIndiceFobVicbor()),
+    'COMPARACION_FOB_PEDIDO_' + id + '.xlsx');
+}
+
+async function compararFobPedidosVicbor(idEmpresa, accesoEmpresa, filtros = {}) {
+  if (texto(accesoEmpresa?.codigoEmpresa) !== '0') {
+    throw Object.assign(new Error('La comparación FOB está disponible para VICBOR.'), { status: 403 });
+  }
+  const empresa = validarIdEmpresa(idEmpresa);
+  const pedidos = (await generarReportePedidos(empresa, accesoEmpresa, filtros))
+    .filter(pedido => texto(pedido.TIPO_PEDIDO).toUpperCase() !== 'SERVICIOS' &&
+      !esProveedorNacional(pedido.CODIGO_PROVEEDOR, pedido.PROVEEDOR));
+  if (!pedidos.length) throw new Error('No hay pedidos importados para los filtros seleccionados.');
+
+  const precios = await cargarIndiceFobVicbor();
+  const filas = [];
+  for (let inicio = 0; inicio < pedidos.length; inicio += 4) {
+    const grupo = pedidos.slice(inicio, inicio + 4);
+    const resultados = await Promise.all(grupo.map(async pedido => {
+      const detalles = await pedidosRepository.obtenerDatosMasterPedido(pedido.ID_PEDIDO, empresa);
+      return detalles.length ? compararFilasFob({ ...pedido, DETALLE_MARCA: pedido.MARCA }, detalles, precios) : [{
+        ID_PEDIDO: pedido.ID_PEDIDO, PEDIDO: pedido.CODIGO_PEDIDO, ORDEN: pedido.ORDEN,
+        PROVEEDOR: pedido.CODIGO_PROVEEDOR, MONEDA: pedido.MONEDA, ESTADO: 'PEDIDO SIN PRODUCTOS'
+      }];
+    }));
+    for (const resultado of resultados) filas.push(...resultado);
+  }
+  return generarExcelComparacionFob(filas, 'COMPARACION_FOB_VICBOR.xlsx');
 }
 
 async function exportarPrecFobDBI(idPedido, idEmpresa, usuarioAutenticado) {
@@ -2727,6 +2781,7 @@ module.exports = {
   exportarMasterDataAppExcel,
   exportarPrecFobDBI,
   compararFobVicbor,
+  compararFobPedidosVicbor,
   exportarPrecFobConsolidado,
   exportarPedidoNacionalDBI,
   listarExportacionesPedido,

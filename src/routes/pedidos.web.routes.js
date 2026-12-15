@@ -130,7 +130,7 @@ router.get('/pedidos', (req, res) => {
     title: 'Pedidos',
     pagina: 'pedidos',
     style: '/css/pedidos.css?v=6',
-    script: '/js/pedidos-index.js?v=12',
+    script: '/js/pedidos-index.js?v=13',
   });
 });
 

@@ -123,6 +123,10 @@ function puedeEscribirPedido() {
 }
 
 function actualizarPermisosVisuales() {
+  const puedeVerFob = String(accesoEmpresaPedido?.codigoEmpresa ?? '').trim() === '0' &&
+    (contextoUsuario?.superAdmin || accesoEmpresaPedido?.puedeVerReportes === true);
+  document.getElementById('btnControlFobPedido')?.classList.toggle('d-none', !puedeVerFob);
+
   const botonNuevo = document.getElementById('btnNuevoPedido');
   if (botonNuevo) {
     botonNuevo.classList.toggle('d-none', !idEmpresaPedido || !puedeEscribirPedido());

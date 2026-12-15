@@ -596,6 +596,12 @@ function pintarAltasFiltradas() {
       .trim()
       .toUpperCase();
 
+  const idExplicito = texto.match(/^(?:ID\s*:?\s*|#\s*)(\d+)$/)?.[1];
+  const idNumerico = /^\d+$/.test(texto) ? texto : null;
+  const idBuscado = idExplicito || (idNumerico && altasCargadas.some(
+    alta => String(alta.ID_ALTA) === idNumerico
+  ) ? idNumerico : null);
+
   const estadoFiltro =
     document
       .getElementById('filtroEstadoAlta')
@@ -643,6 +649,8 @@ function pintarAltasFiltradas() {
       if (!texto) {
         return true;
       }
+
+      if (idBuscado) return String(item.ID_ALTA) === idBuscado;
 
       const bolsa = [
         item.CODIGO_ALTA,

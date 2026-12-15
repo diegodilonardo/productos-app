@@ -13,5 +13,5 @@ test('el listado de Altas permite encontrar en qué Alta aparece un producto', (
   assert.match(repo, /DB\.DETALLE_MODELO/);
   assert.match(repo, /DB\.DETALLE_COLOR/);
   assert.match(cliente, /item\.PRODUCTOS_BUSQUEDA/);
-  assert.match(vista, /Buscar alta o producto: código, modelo, color/);
+  assert.match(vista, /Buscar por ID, código, modelo o color/);
 });

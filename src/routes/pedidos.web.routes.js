@@ -129,8 +129,8 @@ router.get('/pedidos', (req, res) => {
   res.render('pedidos/index', {
     title: 'Pedidos',
     pagina: 'pedidos',
-    style: '/css/pedidos.css?v=5',
-    script: '/js/pedidos-index.js?v=11',
+    style: '/css/pedidos.css?v=6',
+    script: '/js/pedidos-index.js?v=12',
   });
 });
 

@@ -964,7 +964,11 @@ async function listarPedidos(idEmpresa, accesoEmpresa) {
     );
     const alcances = altasAsociadas.length ? altasAsociadas : [pedido];
     return alcances.every(alta => accesoPermiteAlta(accesoEmpresa, alta))
-      ? pedido
+      ? { ...pedido, FILTROS_ALTAS: alcances.map(alta => ({
+        LICENCIA_ALTA: alta.LICENCIA_ALTA,
+        CODIGO_RUBRO: alta.CODIGO_RUBRO,
+        DETALLE_RUBRO: alta.DETALLE_RUBRO,
+      })) }
       : null;
   }));
 

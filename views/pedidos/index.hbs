@@ -33,7 +33,7 @@
         <strong>Pedidos registrados</strong>
         <span id="cantidadPedidosVisible" class="pedidos-result-count"></span>
       </div>
-      <div class="pedidos-toolbar">
+      <div class="pedidos-toolbar pedidos-toolbar-listado">
         <input id="buscarPedido" class="form-control" type="search" placeholder="Buscar pedido, producto, modelo, color, proveedor u orden...">
         <select id="filtroEstadoPedido" class="form-select">
           <option value="">Todos los estados</option>
@@ -47,6 +47,12 @@
           <option value="NO_EXPORTADO">No exportado</option>
           <option value="PARCIAL">Parcial</option>
           <option value="COMPLETO">Completo</option>
+        </select>
+        <select id="filtroLicenciaPedido" class="form-select" aria-label="Licencia">
+          <option value="">Todas las licencias</option>
+        </select>
+        <select id="filtroRubroPedido" class="form-select" aria-label="Rubro">
+          <option value="">Todos los rubros</option>
         </select>
         <div class="form-check form-switch pedidos-cancel-switch">
           <input

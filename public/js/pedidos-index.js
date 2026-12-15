@@ -18,6 +18,9 @@ async function iniciarPedidos() {
   document.getElementById('buscarPedido')?.addEventListener('input', cambiarFiltrosPedidos);
   document.getElementById('filtroEstadoPedido')?.addEventListener('change', cambiarFiltrosPedidos);
   document.getElementById('filtroExportacionPedido')?.addEventListener('change', cambiarFiltrosPedidos);
+  for (const id of ['filtroLicenciaPedido', 'filtroRubroPedido']) {
+    document.getElementById(id)?.addEventListener('change', cambiarFiltrosPedidos);
+  }
   document.getElementById('paginacionPedidos')?.addEventListener('click', cambiarPaginaPedidos);
   document.getElementById('mostrarAnuladosPedido')?.addEventListener('change', cambiarVisibilidadAnuladosPedido);
   document.getElementById('btnVistaTarjetasPedidos')?.addEventListener('click', () => aplicarVistaPedidos('tarjetas'));
@@ -203,10 +206,49 @@ function pintarCargaPedidos() {
 }
 
 function pintarMetricas() {
+  actualizarOpcionesFiltrosPedido();
   setTexto('metTotal', pedidos.length);
   setTexto('metBorrador', pedidos.filter(x => estado(x)==='BORRADOR').length);
   setTexto('metValidado', pedidos.filter(x => estado(x)==='VALIDADO').length);
   setTexto('metAnulado', pedidos.filter(x => estado(x)==='ANULADO').length);
+}
+
+function alcancesFiltroPedido(pedido) {
+  return pedido.FILTROS_ALTAS?.length ? pedido.FILTROS_ALTAS : [pedido];
+}
+
+function valoresFiltroPedido(alta) {
+  const valor = dato => String(dato ?? '').trim().toUpperCase();
+  return {
+    licencia: valor(alta.LICENCIA_ALTA) || 'SIN LICENCIA',
+    rubro: valor(alta.CODIGO_RUBRO || alta.DETALLE_RUBRO),
+    nombreRubro: valor(alta.DETALLE_RUBRO || alta.CODIGO_RUBRO),
+  };
+}
+
+function actualizarOpcionesFiltrosPedido() {
+  const licencias = new Map();
+  const rubros = new Map();
+  for (const pedido of pedidos) {
+    for (const alta of alcancesFiltroPedido(pedido)) {
+      const { licencia, rubro, nombreRubro } = valoresFiltroPedido(alta);
+      licencias.set(licencia, licencia);
+      if (rubro) rubros.set(rubro, nombreRubro);
+    }
+  }
+
+  for (const [id, etiqueta, opciones] of [
+    ['filtroLicenciaPedido', 'Todas las licencias', licencias],
+    ['filtroRubroPedido', 'Todos los rubros', rubros],
+  ]) {
+    const select = document.getElementById(id);
+    if (!select) continue;
+    const elegido = select.value;
+    const ordenadas = [...opciones].sort((a, b) => a[1].localeCompare(b[1], 'es'));
+    select.replaceChildren(new Option(etiqueta, ''),
+      ...ordenadas.map(([codigo, nombre]) => new Option(nombre, codigo)));
+    select.value = opciones.has(elegido) ? elegido : '';
+  }
 }
 
 function pintarPedidosFiltrados() {
@@ -214,7 +256,13 @@ function pintarPedidosFiltrados() {
   const e = document.getElementById('filtroEstadoPedido')?.value || '';
   const ex = document.getElementById('filtroExportacionPedido')?.value || '';
   const mostrarAnulados = document.getElementById('mostrarAnuladosPedido')?.checked === true;
+  const licencia = document.getElementById('filtroLicenciaPedido')?.value || '';
+  const rubro = document.getElementById('filtroRubroPedido')?.value || '';
   const lista = pedidos.filter(p => {
+    if ((licencia || rubro) && !alcancesFiltroPedido(p).some(alta => {
+      const valores = valoresFiltroPedido(alta);
+      return (!licencia || valores.licencia === licencia) && (!rubro || valores.rubro === rubro);
+    })) return false;
     const texto = [
       p.CODIGO_PEDIDO,
       p.CODIGO_ALTA,

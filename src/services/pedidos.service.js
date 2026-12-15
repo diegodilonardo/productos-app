@@ -985,6 +985,17 @@ async function obtenerOpcionesPedidoServicios(idEmpresa, accesoEmpresa) {
   return opciones;
 }
 
+function coincideLicenciaReporte(detalle, filtro) {
+  const licencia = normalizarScope(filtro);
+  return !licencia || (normalizarScope(detalle.LICENCIA) || 'SIN LICENCIA') === licencia;
+}
+
+function licenciasReportePedido(pedido) {
+  if (texto(pedido.TIPO_PEDIDO).toUpperCase() === 'SERVICIOS') return [];
+  const altas = pedido.FILTROS_ALTAS?.length ? pedido.FILTROS_ALTAS : [pedido];
+  return [...new Set(altas.map(alta => normalizarScope(alta.LICENCIA_ALTA) || 'SIN LICENCIA'))];
+}
+
 async function generarReportePedidos(idEmpresa, accesoEmpresa, filtros = {}) {
   const estado = texto(filtros.estado || 'VALIDADO').toUpperCase();
   if (!['VALIDADO', 'BORRADOR', 'AMBOS'].includes(estado)) {
@@ -995,11 +1006,13 @@ async function generarReportePedidos(idEmpresa, accesoEmpresa, filtros = {}) {
   const temporada = texto(filtros.temporada).toUpperCase();
   const ano = texto(filtros.ano).toUpperCase();
   const proveedor = texto(filtros.proveedor).toUpperCase();
+  const licencia = normalizarScope(filtros.licencia);
   const marca = texto(filtros.marca).toUpperCase();
   const pedidos = await listarPedidos(idEmpresa, accesoEmpresa);
 
   return pedidos.filter(pedido => {
     const estadoPedido = texto(pedido.ESTADO).toUpperCase();
+    if (licencia && !licenciasReportePedido(pedido).includes(licencia)) return false;
     if (estado === 'AMBOS' && !['VALIDADO', 'BORRADOR'].includes(estadoPedido)) return false;
     if (estado !== 'AMBOS' && estadoPedido !== estado) return false;
     if (rubro && texto(pedido.CODIGO_RUBRO || pedido.DETALLE_RUBRO).toUpperCase() !== rubro) return false;
@@ -1011,6 +1024,7 @@ async function generarReportePedidos(idEmpresa, accesoEmpresa, filtros = {}) {
   }).map(pedido => ({
     ID_PEDIDO: pedido.ID_PEDIDO,
     TIPO_PEDIDO: pedido.TIPO_PEDIDO,
+    LICENCIAS: licenciasReportePedido(pedido),
     CODIGO_PEDIDO: pedido.CODIGO_PEDIDO,
     PROVEEDOR: pedido.DETALLE_PROVEEDOR || pedido.CODIGO_PROVEEDOR || '-',
     CODIGO_PROVEEDOR: pedido.CODIGO_PROVEEDOR,
@@ -1033,7 +1047,7 @@ async function generarReporteDetallePedidos(idEmpresa, accesoEmpresa, filtros = 
   const pedidos = await generarReportePedidos(idEmpresa, accesoEmpresa, filtros);
   const bloques = await Promise.all(pedidos.map(async pedido => {
     const detalles = await pedidosRepository.listarDetallePedido(pedido.ID_PEDIDO, validarIdEmpresa(idEmpresa));
-    return detalles.map(detalle => {
+    return detalles.filter(detalle => coincideLicenciaReporte(detalle, filtros.licencia)).map(detalle => {
       const parametrosImagen = new URLSearchParams({
         idAlta: texto(detalle.ID_ALTA),
         ano: texto(detalle.CODIGO_ANO || pedido.ANO),
@@ -2461,12 +2475,13 @@ function crearDBFBuffer(registros, campos) {
 
 const claveFobVicbor = valores => JSON.stringify(valores.map(valor => texto(valor).toUpperCase()));
 
-async function cargarIndiceFobVicbor() {
+async function cargarIndiceFobVicbor(licencia) {
   const { leerArchivoProdbaseVicbor } = require('./prodbasePresea.service');
   const contenido = await leerArchivoProdbaseVicbor();
   const precios = new Map();
   for (const linea of contenido.split(/\r?\n/)) {
-    const [ano, curva, modelo, , temporada, marca, , , , fob, , , , color] = linea.split('|');
+    const [ano, curva, modelo, , temporada, marca, , , , fob, , , licenciaPresea, color] = linea.split('|');
+    if (!coincideLicenciaReporte({ LICENCIA: licenciaPresea }, licencia)) continue;
     if (![ano, curva, modelo, temporada, color].every(valor => texto(valor))) continue;
     const idPrecio = claveFobVicbor([modelo, curva, ano, temporada, color]);
     if (!precios.has(idPrecio)) precios.set(idPrecio, { marcas: new Set(), valores: new Set() });
@@ -2475,7 +2490,7 @@ async function cargarIndiceFobVicbor() {
     const importe = texto(fob).replace(',', '.');
     entrada.valores.add(/^\d+(?:\.\d+)?$/.test(importe) ? redondear4(importe) : null);
   }
-  if (!precios.size) throw new Error('El maestro de precios de VICBOR está vacío o tiene un formato inválido.');
+  if (!precios.size && !normalizarScope(licencia)) throw new Error('El maestro de precios de VICBOR está vacío o tiene un formato inválido.');
 
   return precios;
 }
@@ -2575,20 +2590,21 @@ async function obtenerComparacionFobPedidosVicbor(idEmpresa, accesoEmpresa, filt
       !esProveedorNacional(pedido.CODIGO_PROVEEDOR, pedido.PROVEEDOR));
   if (!pedidos.length) throw new Error('No hay pedidos importados para los filtros seleccionados.');
 
-  const precios = await cargarIndiceFobVicbor();
+  const precios = await cargarIndiceFobVicbor(filtros.licencia);
   const filas = [];
   const pedidosPorClave = new Map();
   for (let inicio = 0; inicio < pedidos.length; inicio += 4) {
     const grupo = pedidos.slice(inicio, inicio + 4);
     const resultados = await Promise.all(grupo.map(async pedido => {
       const detalles = await pedidosRepository.obtenerDatosMasterPedido(pedido.ID_PEDIDO, empresa);
-      return detalles.length ? compararFilasFob({ ...pedido, DETALLE_MARCA: pedido.MARCA }, detalles, precios, pedidosPorClave) : [{
+      return detalles.length ? compararFilasFob({ ...pedido, DETALLE_MARCA: pedido.MARCA }, detalles.filter(detalle => coincideLicenciaReporte(detalle, filtros.licencia)), precios, pedidosPorClave) : [{
         ID_PEDIDO: pedido.ID_PEDIDO, PEDIDO: pedido.CODIGO_PEDIDO, ORDEN: pedido.ORDEN,
         PROVEEDOR: pedido.CODIGO_PROVEEDOR, MONEDA: pedido.MONEDA, ESTADO: 'PEDIDO SIN PRODUCTOS'
       }];
     }));
     for (const resultado of resultados) filas.push(...resultado);
   }
+  if (!filas.length) throw new Error('No hay productos para los filtros seleccionados.');
   const accesoCompleto = accesoEmpresa.todasMarcas && accesoEmpresa.todosRubros && accesoEmpresa.todasLicencias;
   const universo = [];
   for (const [clave, { marcas, valores }] of precios) {
@@ -2694,6 +2710,7 @@ async function exportarPrecFobConsolidado(idEmpresa, accesoEmpresa, filtros = {}
   for (const pedido of importados) {
     const detalles = await pedidosRepository.obtenerDatosMasterPedido(pedido.ID_PEDIDO, empresa);
     for (const detalle of detalles || []) {
+      if (!coincideLicenciaReporte(detalle, filtros.licencia)) continue;
       const registro = crearRegistroPrecFob(detalle);
       const clave = claveRegistroPrecFob(registro);
       if (!unicos.has(clave)) unicos.set(clave, registro);

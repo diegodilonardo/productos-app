@@ -18,7 +18,7 @@ async function iniciarReportePedidos() {
       await cargarReportePedidos(false);
     }
   });
-  ['reporteEstado', 'reporteProveedor', 'reporteMarca', 'reporteRubro', 'reporteTemporada', 'reporteAno'].forEach(id => {
+  ['reporteEstado', 'reporteProveedor', 'reporteMarca', 'reporteRubro', 'reporteLicencia', 'reporteTemporada', 'reporteAno'].forEach(id => {
     document.getElementById(id).addEventListener('change', () => {
       limpiarComparacionFob();
       cargarReportePedidos(false);
@@ -59,7 +59,7 @@ async function apiReporte(url, incluirEmpresa = true) {
 function parametrosReporte() {
   const params = new URLSearchParams();
   params.set('estado', document.getElementById('reporteEstado').value);
-  ['Proveedor', 'Marca', 'Rubro', 'Temporada', 'Ano'].forEach(nombre => {
+  ['Proveedor', 'Marca', 'Rubro', 'Licencia', 'Temporada', 'Ano'].forEach(nombre => {
     const valor = document.getElementById(`reporte${nombre}`).value;
     if (valor) params.set(nombre.toLowerCase(), valor);
   });
@@ -119,6 +119,7 @@ function completarFiltrosReporte(filas) {
   completarSelectReporte('reporteProveedor', filas.map(f => ({ valor: f.CODIGO_PROVEEDOR || f.PROVEEDOR, texto: f.PROVEEDOR })), 'Todos');
   completarSelectReporte('reporteMarca', filas.map(f => ({ valor: f.CODIGO_MARCA || f.MARCA, texto: f.MARCA })), 'Todas');
   completarSelectReporte('reporteRubro', filas.map(f => ({ valor: f.CODIGO_RUBRO || f.RUBRO, texto: f.RUBRO })), 'Todos');
+  completarSelectReporte('reporteLicencia', filas.flatMap(f => (f.LICENCIAS || []).map(licencia => ({ valor: licencia, texto: licencia }))), 'Todas');
   completarSelectReporte('reporteTemporada', filas.map(f => ({ valor: f.CODIGO_TEMPORADA || f.TEMPORADA, texto: f.TEMPORADA })), 'Todas');
   completarSelectReporte('reporteAno', filas.map(f => ({ valor: f.ANO, texto: f.ANO })), 'Todos');
 }

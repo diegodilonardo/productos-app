@@ -26,16 +26,20 @@ function leerEstadosProdbase(contenido) {
     return estados;
 }
 
-async function cargarVicbor() {
+async function leerArchivoProdbaseVicbor() {
     const carpeta = await fs.mkdtemp(path.join(os.tmpdir(), 'prodbase-presea-'));
     try {
         await descargarArchivos('/PRECIOS/VICBOR', [archivo], carpeta);
         const bytes = await fs.readFile(path.join(carpeta, archivo));
         const utf8 = bytes.toString('utf8');
-        return leerEstadosProdbase(utf8.includes('\uFFFD') ? new TextDecoder('windows-1252').decode(bytes) : utf8);
+        return utf8.includes('\uFFFD') ? new TextDecoder('windows-1252').decode(bytes) : utf8;
     } finally {
         await fs.rm(carpeta, { recursive: true, force: true });
     }
+}
+
+async function cargarVicbor() {
+    return leerEstadosProdbase(await leerArchivoProdbaseVicbor());
 }
 
 async function obtenerEstadosProdbase(acceso) {
@@ -68,4 +72,4 @@ function invalidarProdbaseVicbor() {
     cacheVicbor = undefined;
 }
 
-module.exports = { obtenerEstadosProdbase, estadoProductoProdbase, invalidarProdbaseVicbor, leerEstadosProdbase };
+module.exports = { leerArchivoProdbaseVicbor, obtenerEstadosProdbase, estadoProductoProdbase, invalidarProdbaseVicbor, leerEstadosProdbase };

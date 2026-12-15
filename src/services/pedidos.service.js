@@ -2454,6 +2454,76 @@ function crearDBFBuffer(registros, campos) {
   return buffer;
 }
 
+async function compararFobVicbor(idPedido, idEmpresa, accesoEmpresa) {
+  if (texto(accesoEmpresa?.codigoEmpresa) !== '0') {
+    throw Object.assign(new Error('La comparación FOB está disponible para VICBOR.'), { status: 403 });
+  }
+  const id = validarIdPedido(idPedido);
+  const empresa = validarIdEmpresa(idEmpresa);
+  const pedido = await pedidosRepository.obtenerPedidoPorId(id, empresa);
+  if (!pedido) throw Object.assign(new Error('Pedido no encontrado.'), { status: 404 });
+  exigirCircuitoImportado(pedido);
+  const detalles = await pedidosRepository.obtenerDatosMasterPedido(id, empresa);
+  if (!detalles.length) throw new Error('El pedido no contiene productos para comparar.');
+
+  const { leerArchivoProdbaseVicbor } = require('./prodbasePresea.service');
+  const contenido = await leerArchivoProdbaseVicbor();
+  const clave = valores => JSON.stringify(valores.map(valor => texto(valor).toUpperCase()));
+  const precios = new Map();
+  for (const linea of contenido.split(/\r?\n/)) {
+    const [ano, curva, modelo, , temporada, marca, , , , fob, , , , color] = linea.split('|');
+    if (![ano, curva, modelo, temporada, marca, color].every(valor => texto(valor))) continue;
+    const idPrecio = clave([marca, modelo, curva, ano, temporada, color]);
+    if (!precios.has(idPrecio)) precios.set(idPrecio, new Set());
+    const importe = texto(fob).replace(',', '.');
+    precios.get(idPrecio).add(/^\d+(?:\.\d+)?$/.test(importe) ? redondear4(importe) : null);
+  }
+  if (!precios.size) throw new Error('El maestro de precios de VICBOR está vacío o tiene un formato inválido.');
+
+  const filas = detalles.map(detalle => {
+    const esModulo = normalizarTipoProducto(detalle.TIPO_PRODUCTO) === 'MODULO';
+    const curva = texto(esModulo ? detalle.CODIGO_MODULO_PEDIDO : detalle.CODIGO_TALLE);
+    const marca = texto(detalle.DETALLE_MARCA || pedido.DETALLE_MARCA);
+    const modelo = texto(detalle.CODIGO_MODELO);
+    const ano = texto(detalle.CODIGO_ANO);
+    const temporada = texto(detalle.DETALLE_TEMPORADA);
+    const color = texto(detalle.DETALLE_COLOR);
+    const referencia = [marca, modelo, curva, ano, temporada, color];
+    const coincidencias = precios.get(clave(referencia)) ||
+      (!esModulo && texto(detalle.DETALLE_TALLE)
+        ? precios.get(clave([marca, modelo, detalle.DETALLE_TALLE, ano, temporada, color]))
+        : undefined);
+    const valores = [...(coincidencias || [])];
+    const fobPedido = texto(detalle.PRECIO_FOB_PAR) ? redondear4(detalle.PRECIO_FOB_PAR) : null;
+    const fobPresea = valores.length === 1 ? valores[0] : null;
+    let estado = 'COINCIDE';
+    if (!referencia.every(Boolean)) estado = 'CLAVE INCOMPLETA';
+    else if (!coincidencias) estado = 'FALTA EN PRESEA';
+    else if (valores.length > 1) estado = 'FOB AMBIGUO EN PRESEA';
+    else if (fobPresea === null || fobPresea <= 0) estado = 'SIN FOB EN PRESEA';
+    else if (!Number.isFinite(fobPedido) || fobPedido <= 0) estado = 'SIN FOB EN PEDIDO';
+    else if (fobPedido !== fobPresea) estado = 'FOB DISTINTO';
+    return {
+      ESTADO: estado, COD_ALFA: detalle.CODIGO_ALFA, MARCA: marca,
+      MODELO: modelo, CURVA_TALLE: curva, ANO: ano, TEMPORADA: temporada,
+      COLOR: color, PAIS_PEDIDO: detalle.DETALLE_PAIS,
+      FOB_PEDIDO_POR_PAR: Number.isFinite(fobPedido) ? fobPedido : null,
+      FOB_PRESEA: fobPresea,
+      DIFERENCIA: Number.isFinite(fobPedido) && fobPresea > 0 ? redondear4(fobPedido - fobPresea) : null,
+      FOB_ENCONTRADOS: valores.length > 1 ? valores.map(v => v ?? 'Vacío').join(' / ') : '',
+    };
+  });
+  const conteo = new Map();
+  for (const fila of filas) conteo.set(fila.ESTADO, (conteo.get(fila.ESTADO) || 0) + 1);
+  const libro = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(
+    [...conteo].map(([ESTADO, PRODUCTOS]) => ({ ESTADO, PRODUCTOS }))
+  ), 'Resumen');
+  XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(filas), 'Detalle');
+  return { nombreArchivo: 'COMPARACION_FOB_PEDIDO_' + id + '.xlsx',
+    buffer: XLSX.write(libro, { type: 'buffer', bookType: 'xlsx' }) };
+}
+
 async function exportarPrecFobDBI(idPedido, idEmpresa, usuarioAutenticado) {
   const id = validarIdPedido(idPedido);
   const empresa = validarIdEmpresa(idEmpresa);
@@ -2656,6 +2726,7 @@ module.exports = {
   exportarPurchaseOrder,
   exportarMasterDataAppExcel,
   exportarPrecFobDBI,
+  compararFobVicbor,
   exportarPrecFobConsolidado,
   exportarPedidoNacionalDBI,
   listarExportacionesPedido,

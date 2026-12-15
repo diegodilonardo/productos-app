@@ -2463,11 +2463,13 @@ async function cargarIndiceFobVicbor() {
   const precios = new Map();
   for (const linea of contenido.split(/\r?\n/)) {
     const [ano, curva, modelo, , temporada, marca, , , , fob, , , , color] = linea.split('|');
-    if (![ano, curva, modelo, temporada, marca, color].every(valor => texto(valor))) continue;
-    const idPrecio = claveFobVicbor([marca, modelo, curva, ano, temporada, color]);
-    if (!precios.has(idPrecio)) precios.set(idPrecio, new Set());
+    if (![ano, curva, modelo, temporada, color].every(valor => texto(valor))) continue;
+    const idPrecio = claveFobVicbor([modelo, curva, ano, temporada, color]);
+    if (!precios.has(idPrecio)) precios.set(idPrecio, { marcas: new Set(), valores: new Set() });
+    const entrada = precios.get(idPrecio);
+    if (texto(marca)) entrada.marcas.add(texto(marca).toUpperCase());
     const importe = texto(fob).replace(',', '.');
-    precios.get(idPrecio).add(/^\d+(?:\.\d+)?$/.test(importe) ? redondear4(importe) : null);
+    entrada.valores.add(/^\d+(?:\.\d+)?$/.test(importe) ? redondear4(importe) : null);
   }
   if (!precios.size) throw new Error('El maestro de precios de VICBOR está vacío o tiene un formato inválido.');
 
@@ -2483,12 +2485,9 @@ function compararFilasFob(pedido, detalles, precios, pedidosPorClave = null) {
     const ano = texto(detalle.CODIGO_ANO);
     const temporada = texto(detalle.DETALLE_TEMPORADA);
     const color = texto(detalle.DETALLE_COLOR);
-    const referencia = [marca, modelo, curva, ano, temporada, color];
-    let clave = claveFobVicbor(referencia);
-    if (!precios.has(clave) && !esModulo && texto(detalle.DETALLE_TALLE)) {
-      clave = claveFobVicbor([marca, modelo, detalle.DETALLE_TALLE, ano, temporada, color]);
-    }
-    const coincidencias = precios.get(clave);
+    const referencia = [modelo, curva, ano, temporada, color];
+    const clave = claveFobVicbor(referencia);
+    const coincidencias = precios.get(clave)?.valores;
     if (coincidencias && referencia.every(Boolean) && pedidosPorClave) {
       if (!pedidosPorClave.has(clave)) pedidosPorClave.set(clave, new Map());
       pedidosPorClave.get(clave).set(pedido.ID_PEDIDO, pedido.CODIGO_PEDIDO || pedido.ID_PEDIDO);
@@ -2588,14 +2587,15 @@ async function compararFobPedidosVicbor(idEmpresa, accesoEmpresa, filtros = {}) 
   }
   const accesoCompleto = accesoEmpresa.todasMarcas && accesoEmpresa.todosRubros && accesoEmpresa.todasLicencias;
   const universo = [];
-  for (const [clave, valores] of precios) {
+  for (const [clave, { marcas, valores }] of precios) {
     const vinculados = pedidosPorClave.get(clave);
     if (!accesoCompleto && !vinculados) continue;
-    const [MARCA, MODELO, CURVA_TALLE, ANO, TEMPORADA, COLOR] = JSON.parse(clave);
+    const [MODELO, CURVA_TALLE, ANO, TEMPORADA, COLOR] = JSON.parse(clave);
     const [importe] = valores;
     const FOB_PRESEA = valores.size === 1 ? importe : null;
     universo.push({
-      MARCA, MODELO, CURVA_TALLE, ANO, TEMPORADA, COLOR, FOB_PRESEA,
+      MARCA: accesoCompleto ? [...marcas].join(' / ') : '',
+      MODELO, CURVA_TALLE, ANO, TEMPORADA, COLOR, FOB_PRESEA,
       ESTADO_FOB: valores.size > 1 ? 'FOB AMBIGUO' : FOB_PRESEA > 0 ? 'CON FOB' : 'SIN FOB',
       FOB_ENCONTRADOS: valores.size > 1 ? [...valores].map(v => v ?? 'Vacío').join(' / ') : '',
       ESTADO_PEDIDOS: vinculados ? 'EN PEDIDOS FILTRADOS' : 'SIN PEDIDO EN LA SELECCIÓN',

@@ -3,9 +3,13 @@ document.addEventListener('DOMContentLoaded', iniciarReportePedidos);
 let filasReportePedidos = [];
 let idEmpresaReporte = null;
 let tipoReporteActivo = 'resumen';
+let comparacionFob;
+let paginaFob = 1;
+let versionFob = 0;
 
 async function iniciarReportePedidos() {
   window.addEventListener('app:empresa-cambiada', async event => {
+    limpiarComparacionFob();
     idEmpresaReporte = Number(event.detail?.idEmpresa) || null;
     if (idEmpresaReporte) {
       sessionStorage.setItem('pedidos.idEmpresa', String(idEmpresaReporte));
@@ -15,12 +19,20 @@ async function iniciarReportePedidos() {
     }
   });
   ['reporteEstado', 'reporteProveedor', 'reporteMarca', 'reporteRubro', 'reporteTemporada', 'reporteAno'].forEach(id => {
-    document.getElementById(id).addEventListener('change', () => cargarReportePedidos(false));
+    document.getElementById(id).addEventListener('change', () => {
+      limpiarComparacionFob();
+      cargarReportePedidos(false);
+    });
   });
   document.getElementById('verReporteResumen').addEventListener('click', () => cambiarTipoReporte('resumen'));
   document.getElementById('verReporteDetalle').addEventListener('click', () => cambiarTipoReporte('detalle'));
   document.getElementById('exportarReporteExcel').addEventListener('click', exportarReporteExcel);
-  document.getElementById('compararFobPedidos').addEventListener('click', () => exportarPrecFobConsolidado(true));
+  document.getElementById('compararFobPedidos').addEventListener('click', cargarComparacionFob);
+  document.getElementById('descargarComparacionFob').addEventListener('click', () => exportarPrecFobConsolidado(true));
+  document.getElementById('vistaComparacionFob').addEventListener('change', reiniciarPaginaFob);
+  document.getElementById('buscarComparacionFob').addEventListener('input', reiniciarPaginaFob);
+  document.getElementById('anteriorComparacionFob').addEventListener('click', () => { paginaFob -= 1; renderizarComparacionFob(); });
+  document.getElementById('siguienteComparacionFob').addEventListener('click', () => { paginaFob += 1; renderizarComparacionFob(); });
   document.getElementById('exportarPrecFobConsolidado').addEventListener('click', () => exportarPrecFobConsolidado());
   const contexto = await apiReporte('/api/auth/me', false);
   const empresas = Array.isArray(contexto?.usuario?.empresas) ? contexto.usuario.empresas : [];
@@ -144,12 +156,69 @@ async function exportarReporteExcel() {
   }
 }
 
+function limpiarComparacionFob() {
+  versionFob += 1;
+  comparacionFob = null;
+  document.getElementById('panelComparacionFob').classList.add('d-none');
+}
+
+async function cargarComparacionFob() {
+  limpiarComparacionFob();
+  const version = versionFob;
+  const boton = document.getElementById('compararFobPedidos');
+  boton.disabled = true;
+  ocultarAlertaReporte();
+  try {
+    const params = parametrosReporte();
+    params.set('formato', 'json');
+    const respuesta = await apiReporte('/api/pedidos/reportes/comparacion-fob?' + params);
+    if (version !== versionFob) return;
+    comparacionFob = respuesta.datos;
+    document.getElementById('panelComparacionFob').classList.remove('d-none');
+    reiniciarPaginaFob();
+  } catch (error) {
+    if (version === versionFob) mostrarAlertaReporte(error.message);
+  } finally {
+    boton.disabled = false;
+  }
+}
+
+function reiniciarPaginaFob() {
+  paginaFob = 1;
+  renderizarComparacionFob();
+}
+
+function renderizarComparacionFob() {
+  if (!comparacionFob) return;
+  const vista = document.getElementById('vistaComparacionFob').value;
+  const consulta = document.getElementById('buscarComparacionFob').value.trim().toUpperCase();
+  const filas = comparacionFob[vista].filter(fila => [
+    fila.MODELO, fila.CURVA_TALLE, fila.ANO, fila.TEMPORADA, fila.COLOR, fila.PEDIDO, fila.PEDIDOS
+  ].join(' ').toUpperCase().includes(consulta));
+  const limite = 50;
+  const inicio = (paginaFob - 1) * limite;
+  const precio = valor => valor == null ? '—' : dineroReporte(valor);
+  const celdas = fila => [
+    fila.MODELO, fila.CURVA_TALLE, fila.ANO, fila.TEMPORADA, fila.COLOR,
+    fila.PEDIDO || fila.PEDIDOS, fila.FOB_ENCONTRADOS || precio(fila.FOB_PRESEA),
+    precio(fila.FOB_PEDIDO_POR_PAR),
+    fila.ESTADO || [fila.ESTADO_FOB, fila.ESTADO_PEDIDOS].join(' · ')
+  ];
+  document.getElementById('tablaComparacionFob').innerHTML = filas.slice(inicio, inicio + limite)
+    .map(fila => '<tr>' + celdas(fila).map(valor => '<td>' + escReporte(valor ?? '—') + '</td>').join('') + '</tr>').join('')
+    || '<tr><td colspan="9" class="text-center">Sin productos para mostrar.</td></tr>';
+  document.getElementById('rangoComparacionFob').textContent =
+    (filas.length ? (inicio + 1) + '–' + Math.min(inicio + limite, filas.length) : '0') + ' de ' + filas.length;
+  document.getElementById('anteriorComparacionFob').disabled = paginaFob <= 1;
+  document.getElementById('siguienteComparacionFob').disabled = inicio + limite >= filas.length;
+}
+
 function actualizarBotonComparacionFob() {
   document.getElementById('compararFobPedidos').classList.toggle('d-none', idEmpresaReporte !== 1);
 }
 
 async function exportarPrecFobConsolidado(comparar = false) {
-  const boton = document.getElementById(comparar ? 'compararFobPedidos' : 'exportarPrecFobConsolidado');
+  const boton = document.getElementById(comparar ? 'descargarComparacionFob' : 'exportarPrecFobConsolidado');
   const textoOriginal = boton.textContent;
   boton.disabled = true;
   boton.textContent = comparar ? 'Comparando FOB...' : 'Generando DBI...';

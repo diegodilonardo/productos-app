@@ -35,6 +35,32 @@
     </div>
   </div>
 
+  <section id="panelComparacionFob" class="card pedidos-card mb-3 d-none" aria-label="Comparación FOB">
+    <div class="pedidos-list-head">
+      <strong>Comparación FOB de VICBOR</strong>
+      <div class="d-flex flex-wrap gap-2">
+        <select id="vistaComparacionFob" class="form-select w-auto" aria-label="Origen de los productos">
+          <option value="universo">Universo PRODBASE</option>
+          <option value="filas">Detalle por pedido</option>
+        </select>
+        <input id="buscarComparacionFob" class="form-control w-auto" type="search" aria-label="Buscar en FOB" placeholder="Modelo, curva, color o pedido">
+        <button id="descargarComparacionFob" class="btn btn-outline-success" type="button">Descargar Excel FOB</button>
+      </div>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0 pedidos-table">
+        <thead><tr><th>COD_MODELO</th><th>COD_CURVA</th><th>COD_AÑO</th><th>DCOD_TEM</th><th>COLOR</th><th>Pedido</th><th>FOB PRODBASE</th><th>FOB pedido por par</th><th>Estado</th></tr></thead>
+        <tbody id="tablaComparacionFob"></tbody>
+      </table>
+    </div>
+    <div class="d-flex align-items-center justify-content-between gap-2 p-3">
+      <span id="rangoComparacionFob" aria-live="polite"></span>
+      <div class="btn-group">
+        <button id="anteriorComparacionFob" type="button" class="btn btn-outline-secondary">Anterior</button>
+        <button id="siguienteComparacionFob" type="button" class="btn btn-outline-secondary">Siguiente</button>
+      </div>
+    </div>
+  </section>
   <div id="panelReporteResumen">
   <div class="row g-3 pedidos-metrics mb-3">
     <div class="col-md-4"><div class="card pedidos-card pedidos-metric-card"><div class="card-body"><span class="pedidos-metric-icon pedidos-tone-blue">#</span><div><div class="pedidos-metric-label">Órdenes</div><div id="reporteTotalOrdenes" class="pedidos-metric-value">-</div></div></div></div></div>

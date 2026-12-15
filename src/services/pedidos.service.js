@@ -2565,7 +2565,7 @@ async function compararFobVicbor(idPedido, idEmpresa, accesoEmpresa) {
     'COMPARACION_FOB_PEDIDO_' + id + '.xlsx');
 }
 
-async function compararFobPedidosVicbor(idEmpresa, accesoEmpresa, filtros = {}) {
+async function obtenerComparacionFobPedidosVicbor(idEmpresa, accesoEmpresa, filtros = {}) {
   if (texto(accesoEmpresa?.codigoEmpresa) !== '0') {
     throw Object.assign(new Error('La comparación FOB está disponible para VICBOR.'), { status: 403 });
   }
@@ -2607,6 +2607,11 @@ async function compararFobPedidosVicbor(idEmpresa, accesoEmpresa, filtros = {}) 
       PEDIDOS: vinculados ? [...vinculados.values()].join(' / ') : '',
     });
   }
+  return { filas, universo };
+}
+
+async function compararFobPedidosVicbor(idEmpresa, accesoEmpresa, filtros = {}) {
+  const { filas, universo } = await obtenerComparacionFobPedidosVicbor(idEmpresa, accesoEmpresa, filtros);
   return generarExcelComparacionFob(filas, 'COMPARACION_FOB_VICBOR.xlsx', universo);
 }
 
@@ -2814,6 +2819,7 @@ module.exports = {
   exportarPrecFobDBI,
   compararFobVicbor,
   compararFobPedidosVicbor,
+  obtenerComparacionFobPedidosVicbor,
   exportarPrecFobConsolidado,
   exportarPedidoNacionalDBI,
   listarExportacionesPedido,

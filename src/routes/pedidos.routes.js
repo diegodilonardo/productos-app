@@ -75,6 +75,10 @@ router.get('/reportes/exportar', requerirEmpresa, requerirReportesEmpresa, async
 
 router.get('/reportes/comparacion-fob', requerirEmpresa, requerirReportesEmpresa, async (req, res) => {
   try {
+    if (req.query.formato === 'json') {
+      const datos = await pedidosService.obtenerComparacionFobPedidosVicbor(req.idEmpresa, req.accesoEmpresa, req.query);
+      return res.json({ ok: true, datos });
+    }
     const resultado = await pedidosService.compararFobPedidosVicbor(req.idEmpresa, req.accesoEmpresa, req.query);
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.attachment(resultado.nombreArchivo);

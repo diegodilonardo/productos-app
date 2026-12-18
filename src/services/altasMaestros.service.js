@@ -159,7 +159,7 @@ async function eliminarPendiente({ idEmpresa, idAltaMaestro, usuario }) {
   return registro;
 }
 
-async function sugerirCodigoModelo(idEmpresa, filtros) {
+async function sugerirCodigoModelo(idEmpresa, filtros, { continuarSerie = false } = {}) {
   const marca = normalizar(filtros.marca);
   const rubro = normalizar(filtros.rubro);
   const licencia = normalizarLicencia(filtros.licencia);
@@ -174,7 +174,11 @@ async function sugerirCodigoModelo(idEmpresa, filtros) {
   if (['ENZO', 'CROMIC'].includes(marca)) {
     const ocupadosEnzo = await repository.codigosOcupados(idEmpresa, 'MODELO', { incluirHistoricoEnzo: true });
     const ocupados = new Set([...ocupadosEnzo, ...(filtros.ocupadosAdicionales || [])].map(normalizar));
-    for (let numero = 1; numero <= 9999; numero += 1) {
+    const ultimo = [...ocupados].reduce((maximo, codigo) => {
+      const numero = /^EN(\d{4})$/.exec(codigo)?.[1];
+      return numero ? Math.max(maximo, Number(numero)) : maximo;
+    }, 0);
+    for (let numero = continuarSerie ? ultimo + 1 : 1; numero <= 9999; numero += 1) {
       const codigo = 'EN' + String(numero).padStart(4, '0');
       if (!ocupados.has(codigo)) return codigo;
     }
@@ -218,7 +222,7 @@ async function sugerirCodigoModelo(idEmpresa, filtros) {
       return disciplina === 'SIN DISCIPLINA';
     }
   });
-  if (codigoAnulado) return normalizar(codigoAnulado.CODIGO);
+  if (!continuarSerie && codigoAnulado) return normalizar(codigoAnulado.CODIGO);
   if (marca !== 'ATOMIK' && licencia === 'SIN LICENCIA' && !nuevaLicencia) {
     const serieConfigurada = seriesModeloPorMarca[marca];
     if (serieConfigurada) return sugerirPorSerieConfigurada(ocupados, serieConfigurada);
@@ -378,7 +382,7 @@ async function previsualizarModelos({ idEmpresa, buffer, contexto = {}, proveedo
   try { libro = XLSX.read(buffer, { type: 'buffer' }); }
   catch { throw Object.assign(new Error('El archivo no es un Excel válido.'), { status: 400 }); }
   const hoja = libro.Sheets[libro.SheetNames[0]];
-  const origen = hoja ? XLSX.utils.sheet_to_json(hoja, { defval: '' }) : [];
+  const origen = hoja ? XLSX.utils.sheet_to_json(hoja, { defval: '', raw: false }) : [];
   if (!origen.length) throw Object.assign(new Error('El template no contiene modelos para procesar.'), { status: 400 });
   if (origen.length > 500) throw Object.assign(new Error('El template admite hasta 500 modelos por carga.'), { status: 400 });
   const ocupadosLote = [];
@@ -409,6 +413,7 @@ async function previsualizarModelos({ idEmpresa, buffer, contexto = {}, proveedo
       fila: indice + 2,
       nombre: valorFila(fila, ['NOMBRE_MODELO', 'NOMBRE', 'DESCRIPCION', 'MODELO']),
       proveedorNombre: valorFila(fila, ['PROVEEDOR', 'NOMBRE_PROVEEDOR']),
+      codigoSugerido: valorFila(fila, ['CODIGO_MODELO_SUGERIDO', 'CODIGO_SUGERIDO', 'CODIGO_MODELO']),
       ...datosComunes
     };
     try {
@@ -425,7 +430,15 @@ async function previsualizarModelos({ idEmpresa, buffer, contexto = {}, proveedo
       datos.proveedorNombre = coincidenciasProveedor[0].nombre;
       datos.cProveedor = validarCodigoProveedor(coincidenciasProveedor[0].codigo);
       const nuevaLicencia = Boolean(datos.prefijo);
-      datos.codigo = await sugerirCodigoModelo(idEmpresa, { ...datos, nuevaLicencia, ocupadosAdicionales: ocupadosLote });
+      if (datos.codigoSugerido) {
+        const existente = await repository.buscarCodigoEnMaestro(idEmpresa, 'MODELO', datos.codigoSugerido);
+        if (existente) throw Object.assign(new Error('El código ' + datos.codigoSugerido + ' ya existe en el maestro de modelos.'), { status: 409 });
+      }
+      const esperado = await sugerirCodigoModelo(idEmpresa, { ...datos, nuevaLicencia, ocupadosAdicionales: ocupadosLote }, { continuarSerie: true });
+      if (datos.codigoSugerido && datos.codigoSugerido !== esperado) {
+        throw Object.assign(new Error('El código informado ' + datos.codigoSugerido + ' no coincide con el próximo correlativo ' + esperado + '.'), { status: 409 });
+      }
+      datos.codigo = esperado;
       datos.estado = 'LISTO';
       datos.error = '';
       ocupadosLote.push(datos.codigo);
@@ -448,7 +461,11 @@ async function generarTemplateModelos(idEmpresa) {
   const libro = new ExcelJS.Workbook();
   libro.creator = 'Productos App';
   const hoja = libro.addWorksheet('Modelos');
-  hoja.columns = [{ header: 'NOMBRE_MODELO', key: 'nombre', width: 42 }, { header: 'PROVEEDOR', key: 'proveedor', width: 18 }];
+  hoja.columns = [
+    { header: 'NOMBRE_MODELO', key: 'nombre', width: 42 },
+    { header: 'PROVEEDOR', key: 'proveedor', width: 18 },
+    { header: 'CODIGO_MODELO_SUGERIDO', key: 'codigoSugerido', width: 28, style: { numFmt: '@' } },
+  ];
   hoja.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
   hoja.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F4E78' } };
   hoja.views = [{ state: 'frozen', ySplit: 1 }];
@@ -488,8 +505,11 @@ async function crearModelosMasivos({ idEmpresa, usuario, filas }) {
   }
   const ocupadosLote = [];
   for (const fila of filas) {
-    const codigoEsperado = await sugerirCodigoModelo(idEmpresa, { ...fila, nuevaLicencia: Boolean(fila.prefijo), ocupadosAdicionales: ocupadosLote });
+    const codigoEsperado = await sugerirCodigoModelo(idEmpresa, { ...fila, nuevaLicencia: Boolean(fila.prefijo), ocupadosAdicionales: ocupadosLote }, { continuarSerie: true });
     if (normalizar(fila.codigo) !== codigoEsperado) throw Object.assign(new Error(`El código de la fila ${fila.fila || '-'} cambió. Procese nuevamente el template.`), { status: 409 });
+    if (await repository.buscarCodigoEnMaestro(idEmpresa, 'MODELO', codigoEsperado)) {
+      throw Object.assign(new Error('El código ' + codigoEsperado + ' de la fila ' + (fila.fila || '-') + ' ya existe en el maestro de modelos.'), { status: 409 });
+    }
     ocupadosLote.push(codigoEsperado);
   }
   const registros = [];

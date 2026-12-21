@@ -1063,8 +1063,14 @@ async function dibujarParPdf(doc, par, x, y) {
     const ancho = 170;
     const alto = 85;
     doc.lineWidth(.5).strokeColor('#777777').rect(x, y, ancho, alto).stroke();
-    doc.fillColor('#000000').font('Helvetica-Bold').fontSize(7)
-        .text(`${textoPdf(par.articulo)} - ${textoPdf(par.color)}`, x + 4, y + 4, { width: 130, height: 16, align: 'center', ellipsis: true });
+    const titulo = [textoPdf(par.articulo), textoPdf(par.color)].filter(Boolean).join(' - ');
+    const opcionesTitulo = { width: 130, align: 'center', lineGap: 0 };
+    const altoTitulo = 18;
+    doc.fillColor('#000000').font('Helvetica-Bold').fontSize(7);
+    for (let tamano = 7; doc.heightOfString(titulo, opcionesTitulo) > altoTitulo; tamano -= 0.25) {
+        doc.fontSize(tamano - 0.25);
+    }
+    doc.text(titulo, x + 4, y + 3, opcionesTitulo);
     doc.fontSize(13).text(`T:${textoPdf(par.talle)}`, x + 136, y + 3, { width: 30, align: 'center' });
     dibujarImagenPdf(doc, par.imagen, x + 4, y + 22, 38, 58);
     const ean = par.ean ? await bufferCodigoBarras('ean13', par.ean, 6) : null;

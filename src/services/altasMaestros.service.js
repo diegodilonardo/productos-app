@@ -377,6 +377,18 @@ async function crear({ idEmpresa, usuario, cuerpo }) {
 function claveColumna(valor) { return normalizar(valor).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, ''); }
 function valorFila(fila, nombres) { const entradas = Object.entries(fila || {}).map(([k, v]) => [claveColumna(k), v]); for (const nombre of nombres) { const encontrado = entradas.find(([k]) => k === nombre); if (encontrado) return normalizar(encontrado[1]); } return ''; }
 
+async function validarCodigoModeloInformado(idEmpresa, codigo) {
+  if (!/^[A-Z0-9]{1,6}$/.test(codigo)) {
+    throw Object.assign(new Error('El código informado debe contener de 1 a 6 caracteres alfanuméricos.'), { status: 400 });
+  }
+  if (await repository.buscarCodigoEnMaestro(idEmpresa, 'MODELO', codigo)) {
+    throw Object.assign(new Error('El código ' + codigo + ' ya existe en el maestro de modelos.'), { status: 409 });
+  }
+  if ((await repository.codigosOcupados(idEmpresa, 'MODELO')).some(ocupado => normalizar(ocupado) === codigo)) {
+    throw Object.assign(new Error('El código ' + codigo + ' ya está reservado.'), { status: 409 });
+  }
+}
+
 async function previsualizarModelos({ idEmpresa, buffer, contexto = {}, proveedores = null }) {
   let libro;
   try { libro = XLSX.read(buffer, { type: 'buffer' }); }
@@ -431,14 +443,14 @@ async function previsualizarModelos({ idEmpresa, buffer, contexto = {}, proveedo
       datos.cProveedor = validarCodigoProveedor(coincidenciasProveedor[0].codigo);
       const nuevaLicencia = Boolean(datos.prefijo);
       if (datos.codigoSugerido) {
-        const existente = await repository.buscarCodigoEnMaestro(idEmpresa, 'MODELO', datos.codigoSugerido);
-        if (existente) throw Object.assign(new Error('El código ' + datos.codigoSugerido + ' ya existe en el maestro de modelos.'), { status: 409 });
+        await validarCodigoModeloInformado(idEmpresa, datos.codigoSugerido);
       }
-      const esperado = await sugerirCodigoModelo(idEmpresa, { ...datos, nuevaLicencia, ocupadosAdicionales: ocupadosLote }, { continuarSerie: true });
-      if (datos.codigoSugerido && datos.codigoSugerido !== esperado) {
-        throw Object.assign(new Error('El código informado ' + datos.codigoSugerido + ' no coincide con el próximo correlativo ' + esperado + '.'), { status: 409 });
+      datos.codigo = datos.codigoSugerido || await sugerirCodigoModelo(
+        idEmpresa, { ...datos, nuevaLicencia, ocupadosAdicionales: ocupadosLote }, { continuarSerie: true }
+      );
+      if (ocupadosLote.includes(datos.codigo)) {
+        throw Object.assign(new Error('El código ' + datos.codigo + ' está repetido dentro del archivo.'), { status: 409 });
       }
-      datos.codigo = esperado;
       datos.estado = 'LISTO';
       datos.error = '';
       ocupadosLote.push(datos.codigo);
@@ -505,12 +517,22 @@ async function crearModelosMasivos({ idEmpresa, usuario, filas }) {
   }
   const ocupadosLote = [];
   for (const fila of filas) {
-    const codigoEsperado = await sugerirCodigoModelo(idEmpresa, { ...fila, nuevaLicencia: Boolean(fila.prefijo), ocupadosAdicionales: ocupadosLote }, { continuarSerie: true });
-    if (normalizar(fila.codigo) !== codigoEsperado) throw Object.assign(new Error(`El código de la fila ${fila.fila || '-'} cambió. Procese nuevamente el template.`), { status: 409 });
-    if (await repository.buscarCodigoEnMaestro(idEmpresa, 'MODELO', codigoEsperado)) {
-      throw Object.assign(new Error('El código ' + codigoEsperado + ' de la fila ' + (fila.fila || '-') + ' ya existe en el maestro de modelos.'), { status: 409 });
+    const codigo = normalizar(fila.codigo);
+    const informado = normalizar(fila.codigoSugerido);
+    if (ocupadosLote.includes(codigo)) {
+      throw Object.assign(new Error('El código ' + codigo + ' está repetido dentro del archivo.'), { status: 409 });
     }
-    ocupadosLote.push(codigoEsperado);
+    if (informado) {
+      if (codigo !== informado) throw Object.assign(new Error('El código informado cambió. Procese nuevamente el template.'), { status: 409 });
+      await validarCodigoModeloInformado(idEmpresa, codigo);
+    } else {
+      const esperado = await sugerirCodigoModelo(idEmpresa, { ...fila, nuevaLicencia: Boolean(fila.prefijo), ocupadosAdicionales: ocupadosLote }, { continuarSerie: true });
+      if (codigo !== esperado) throw Object.assign(new Error('El código de la fila ' + (fila.fila || '-') + ' cambió. Procese nuevamente el template.'), { status: 409 });
+      if (await repository.buscarCodigoEnMaestro(idEmpresa, 'MODELO', codigo)) {
+        throw Object.assign(new Error('El código ' + codigo + ' ya existe en el maestro de modelos.'), { status: 409 });
+      }
+    }
+    ocupadosLote.push(codigo);
   }
   const registros = [];
   for (const fila of filas) registros.push(await crear({ idEmpresa, usuario, cuerpo: { tipo: 'MODELO', codigo: fila.codigo, nombre: fila.nombre, cProveedor: fila.cProveedor, licencia: fila.licencia, marca: fila.marca, rubro: fila.rubro, disciplina: fila.disciplina, prefijoDisciplina: fila.prefijoDisciplina } }));

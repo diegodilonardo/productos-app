@@ -417,9 +417,10 @@ async function obtenerTallesModulosConsulta(idEmpresa) {
   return resultado.recordset;
 }
 
-async function consultarProductos(idEmpresa) {
+async function consultarProductos(idEmpresa, codigoAlfa = null) {
   const pool = await getConnection();
-  const resultado = await pool.request().input('ID_EMPRESA', sql.Int, idEmpresa).query(`
+  const resultado = await pool.request().input('ID_EMPRESA', sql.Int, idEmpresa)
+    .input('CODIGO_ALFA', sql.VarChar(30), codigoAlfa).query(`
     WITH DETALLE_PRODUCTO AS
     (
       SELECT D.*,
@@ -429,6 +430,7 @@ async function consultarProductos(idEmpresa) {
         ) AS ORDEN_PRODUCTO
       FROM dbo.ALTAS_PRODUCTOS_DETALLE D
       WHERE D.ID_EMPRESA = @ID_EMPRESA
+        AND (@CODIGO_ALFA IS NULL OR D.CODIGO_ALFA = @CODIGO_ALFA)
     )
     SELECT
       P.CODIGO_ALFA,
@@ -476,6 +478,7 @@ async function consultarProductos(idEmpresa) {
      AND A.ID_ALTA = D.ID_ALTA
     WHERE P.ID_EMPRESA = @ID_EMPRESA
       AND ISNULL(P.ACTIVO, 1) = 1
+      AND (@CODIGO_ALFA IS NULL OR P.CODIGO_ALFA = @CODIGO_ALFA)
     ORDER BY D.DETALLE_MODELO, D.DETALLE_COLOR, P.CODIGO_ALFA;
   `);
   return resultado.recordset;

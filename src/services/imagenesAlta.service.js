@@ -63,6 +63,25 @@ function rutaFotosErp(alta) {
   );
 }
 
+async function buscarImagenHistoricaMaestro(acceso, producto) {
+  const segmentos = [producto.CODIGO_ANO, producto.CODIGO_TEMPORADA, producto.CODIGO_MODELO, producto.CODIGO_COLOR].map(texto);
+  if (!texto(acceso?.empresa) || !texto(producto.DETALLE_MARCA) ||
+      !segmentos.every(segmento => /^[A-Z0-9]+$/i.test(segmento))) return null;
+  const [ano, temporada, modelo, color] = segmentos;
+  const carpeta = rutaFotosErp({ ID_EMPRESA: acceso.idEmpresa, RAZON_SOCIAL: acceso.empresa, DETALLE_MARCA: producto.DETALLE_MARCA });
+  for (const clave of [ano + temporada + modelo + color, ano + modelo + color, modelo + color]) {
+    for (const extension of EXTENSIONES) {
+      const archivo = path.join(carpeta, clave + extension);
+      try {
+        if ((await fs.promises.stat(archivo)).isFile()) return archivo;
+      } catch (error) {
+        if (!['ENOENT', 'ENOTDIR'].includes(error.code)) throw error;
+      }
+    }
+  }
+  return null;
+}
+
 async function hashArchivo(ruta) {
   const contenido = await fs.promises.readFile(ruta);
   return crypto.createHash('sha256').update(contenido).digest('hex');
@@ -488,5 +507,6 @@ module.exports = {
   recuperarImagenesHistoricasAlta,
   enviarFotosAltaErp,
   rutaFotosErp,
+  buscarImagenHistoricaMaestro,
   obtenerEstadoEnvioFotosErp
 };

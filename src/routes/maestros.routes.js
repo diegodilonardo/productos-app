@@ -270,6 +270,21 @@ function registrarLoteDisponibilidad(operacion, activar) {
 registrarLoteDisponibilidad('desactivacion', false);
 registrarLoteDisponibilidad('activacion', true);
 
+router.get('/consulta/productos/imagen-historica', requerirEmpresa, async (req, res) => {
+  try {
+    const codigoAlfa = typeof req.query.codigoAlfa === 'string' ? req.query.codigoAlfa.trim().toUpperCase() : '';
+    if (!/^[A-Z0-9]{14,15}$/.test(codigoAlfa)) return res.sendStatus(404);
+    const acceso = req.accesoEmpresa;
+    const [producto] = await maestrosService.consultarProductos({ idEmpresa: req.idEmpresa, acceso, codigoAlfa });
+    if (!producto || producto.ID_ALTA) return res.sendStatus(404);
+    const archivo = await require('../services/imagenesAlta.service').buscarImagenHistoricaMaestro(acceso, producto);
+    if (!archivo) return res.sendStatus(404);
+    return res.sendFile(archivo, { maxAge: '5m', cacheControl: false, headers: { 'Cache-Control': 'private, max-age=300, must-revalidate', Vary: 'Cookie, x-id-empresa' } });
+  } catch (error) {
+    return responderError(res, error);
+  }
+});
+
 router.get('/consulta/productos/exportar', requerirEmpresa, async (req, res) => {
   try {
     const filas = await maestrosService.consultarProductos({

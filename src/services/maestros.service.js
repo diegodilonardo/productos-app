@@ -774,8 +774,8 @@ async function completarProductosHistoricos(idEmpresa, productos) {
   });
 }
 
-async function consultarProductos({ idEmpresa, acceso, incluirBajas = false }) {
-  const datos = await completarProductosHistoricos(idEmpresa, await repository.consultarProductos(idEmpresa));
+async function consultarProductos({ idEmpresa, acceso, incluirBajas = false, codigoAlfa = null }) {
+  const datos = await completarProductosHistoricos(idEmpresa, await repository.consultarProductos(idEmpresa, codigoAlfa));
   const permitidos = datos.filter(item => {
     const marcaPermitida = acceso.todasMarcas ||
       alcancePermiteValor(acceso.marcas || [], ['codigoMarca', 'detalleMarca', 'CODIGO_MARCA', 'DETALLE_MARCA'], item.CODIGO_MARCA) ||
@@ -805,8 +805,12 @@ async function consultarProductos({ idEmpresa, acceso, incluirBajas = false }) {
       PRODBASE_INHABILITADO: estadoProductoProdbase(estadosProdbase, producto),
       PRODBASE_BAJA_CONFIRMADA: bajaPendiente || activacionPendiente ? null : prodbasePorCodigo.get(codigoAlfa) || null,
     } : producto;
-    const tieneImagen = item.ID_ALTA && item.CODIGO_ANO && item.CODIGO_TEMPORADA && item.CODIGO_MODELO && item.CODIGO_COLOR;
-    if (!tieneImagen) return { ...item, URL_IMAGEN: null };
+    const tieneClaveImagen = item.CODIGO_ANO && item.CODIGO_TEMPORADA && item.CODIGO_MODELO && item.CODIGO_COLOR;
+    if (!tieneClaveImagen) return { ...item, URL_IMAGEN: null };
+    if (!item.ID_ALTA) {
+      const consulta = new URLSearchParams({ idEmpresa: String(idEmpresa), codigoAlfa });
+      return { ...item, URL_IMAGEN: item.DETALLE_MARCA ? '/api/maestros/consulta/productos/imagen-historica?' + consulta : null };
+    }
     const parametros = new URLSearchParams({
       idAlta: String(item.ID_ALTA),
       ano: String(item.CODIGO_ANO),

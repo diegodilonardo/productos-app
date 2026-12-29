@@ -74,6 +74,20 @@ router.post('/', requerirEmpresa, requerirEscrituraEmpresa, async (req, res) => 
    LISTAR ALTAS
    ============================================================ */
 
+router.post('/reportes/compra', requerirEmpresa, async (req, res) => {
+    try {
+        const { generarReporteAltasCompra } = require('../services/reporteAltasCompra.service');
+        const resultado = await generarReporteAltasCompra({
+            idEmpresa: req.idEmpresa, acceso: req.accesoEmpresa,
+            ids: req.body?.ids, tipo: req.body?.tipo
+        });
+        res.attachment(resultado.nombre);
+        return res.send(resultado.buffer);
+    } catch (error) {
+        return res.status(error.status || 400).json({ ok: false, mensaje: error.message });
+    }
+});
+
 router.get('/', requerirEmpresa, async (req, res) => {
     try {
         const resultado =

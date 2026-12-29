@@ -21,6 +21,14 @@
     </div>
 
     <div class="d-flex flex-wrap gap-2">
+      <div class="dropdown">
+        <button class="btn btn-outline-primary dropdown-toggle" type="button" data-bs-toggle="dropdown">Descargar reporte</button>
+        <ul class="dropdown-menu" id="tiposReporteAltas">
+          <li><button class="dropdown-item" type="button" data-reporte-altas="modulos">Módulos</button></li>
+          <li><button class="dropdown-item" type="button" data-reporte-altas="mixto">Módulos y pares</button></li>
+          <li><button class="dropdown-item" type="button" data-reporte-altas="sueltos">Unidades sueltas</button></li>
+        </ul>
+      </div>
       <button id="exportarLote" type="button" class="btn btn-primary" data-requiere-crear-alta disabled>Exportar seleccionadas a Presea (0)</button>
       <button id="abrirVariantesExcel" data-requiere-crear-alta type="button" class="btn btn-outline-primary">Importar variantes desde Excel</button>
       <button
@@ -379,4 +387,4 @@
     <button id="confirmarLote" type="button" class="btn btn-primary">Enviar DBI a Presea</button>
   </div>
 </dialog>
-<script src="/js/altas-index.js?v=30"></script>
+<script src="/js/altas-index.js?v=31"></script>

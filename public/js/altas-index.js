@@ -1,4 +1,5 @@
 let altasCargadas = [];
+let idsAltasFiltradas = [];
 let vistaAltas =
   sessionStorage.getItem('altas.vista') === 'tabla'
     ? 'tabla'
@@ -106,6 +107,40 @@ function actualizarSelectorLote() {
     input.checked = seleccionLote.has(Number(input.dataset.altaLote));
   });
 }
+
+document.getElementById('tiposReporteAltas')?.addEventListener('click', async evento => {
+  const boton = evento.target.closest('[data-reporte-altas]');
+  if (!boton || boton.disabled) return;
+  const empresa = obtenerEmpresaActivaAltas();
+  const ids = seleccionLote.size ? [...seleccionLote] : idsAltasFiltradas;
+  if (!empresa || !ids.length) {
+    mostrarAlerta('No hay altas para generar el reporte.', 'warning');
+    return;
+  }
+  boton.disabled = true;
+  try {
+    const respuesta = await fetch('/api/altas/reportes/compra', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-id-empresa': String(empresa) },
+      body: JSON.stringify({ ids, tipo: boton.dataset.reporteAltas }),
+    });
+    if (!respuesta.ok) {
+      const error = await respuesta.json().catch(() => null);
+      throw new Error(error?.mensaje || 'No se pudo generar el reporte.');
+    }
+    if (empresa !== obtenerEmpresaActivaAltas()) return;
+    const url = URL.createObjectURL(await respuesta.blob());
+    const enlace = document.createElement('a');
+    enlace.href = url;
+    enlace.download = respuesta.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1] || 'REPORTE_ALTAS.xlsx';
+    enlace.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (error) {
+    mostrarAlerta(error.message, 'danger');
+  } finally {
+    boton.disabled = false;
+  }
+});
 
 async function consultarLote(ids, empresa, firma) {
   const respuesta = await fetch('/api/altas/exportacion/lote', {
@@ -673,6 +708,7 @@ function pintarAltasFiltradas() {
       return bolsa.includes(texto);
     });
 
+  idsAltasFiltradas = filtradas.map(alta => Number(alta.ID_ALTA));
   const totalPaginas = Math.max(1, Math.ceil(filtradas.length / ALTAS_POR_PAGINA));
   paginaAltas = Math.min(Math.max(1, paginaAltas), totalPaginas);
   const desdeIndice = (paginaAltas - 1) * ALTAS_POR_PAGINA;

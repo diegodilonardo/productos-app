@@ -8,6 +8,19 @@ const API_PEDIDOS =
     '/api/pedidos';
 
 let ID_EMPRESA_DASHBOARD = null;
+let usuarioDashboard;
+let versionDashboard = 0;
+
+function permisosDashboard() {
+    const acceso = usuarioDashboard?.empresas?.find(e => Number(e.idEmpresa) === ID_EMPRESA_DASHBOARD);
+    const permite = permiso => Boolean(acceso && (usuarioDashboard.superAdmin || acceso[permiso] !== false));
+    return {
+        altas: permite('puedeVerAltas'),
+        pedidos: permite('puedeVerPedidos'),
+        seguimiento: permite('puedeVerSeguimiento'),
+        escribir: Boolean(acceso && (usuarioDashboard.superAdmin || ['ADMIN', 'OPERADOR'].includes(acceso.rol)))
+    };
+}
 let vistaAltasDashboard = sessionStorage.getItem('dashboard.altas.vista') === 'lista' ? 'lista' : 'tarjetas';
 let vistaPedidosDashboard = sessionStorage.getItem('dashboard.pedidos.vista') === 'lista' ? 'lista' : 'tarjetas';
 let altasDashboard = [];
@@ -108,6 +121,7 @@ async function resolverEmpresaActiva() {
         );
     }
 
+    usuarioDashboard = data.usuario;
     const empresas =
         Array.isArray(
             data.usuario.empresas
@@ -181,100 +195,64 @@ function fetchEmpresa(
 
 
 async function cargarDashboard() {
+    const version = ++versionDashboard;
+    const permisos = permisosDashboard();
+    const puedeVerResumen = permisos.altas || permisos.seguimiento;
+    document.getElementById('resumenAltasDashboard').classList.toggle('d-none', !puedeVerResumen);
+    document.getElementById('actividadAltasDashboard').classList.toggle('d-none', !permisos.altas);
+    for (const id of ['resumenPedidosDashboard', 'actividadPedidosDashboard']) {
+        document.getElementById(id).classList.toggle('d-none', !permisos.pedidos);
+    }
+    for (const id of ['productosPendientes', 'productosConfirmados']) {
+        document.getElementById(id)?.closest('.col-12')?.classList.toggle('d-none', !permisos.seguimiento);
+    }
+    for (const enlace of document.querySelectorAll('[data-nuevo-pedido-dashboard]')) {
+        enlace.classList.toggle('d-none', !permisos.pedidos || !permisos.escribir);
+    }
 
     ocultarError();
     pintarCargaDashboard();
+    const boton = document.getElementById('btnActualizar');
+    boton.disabled = true;
+    boton.textContent = 'Actualizando...';
 
-    const btnActualizar =
-        document.getElementById(
-            'btnActualizar'
-        );
-
-    btnActualizar.disabled = true;
-    btnActualizar.textContent =
-        'Actualizando...';
-
-    try {
-
-        const [
-            resumenResponse,
-            altasResponse,
-        ] = await Promise.all([
-            fetchEmpresa(API_RESUMEN),
-            fetchEmpresa(API_ALTAS),
-        ]);
-
-        if (!resumenResponse.ok) {
-            throw new Error(
-                'No se pudo obtener el resumen.'
-            );
-        }
-
-        if (!altasResponse.ok) {
-            throw new Error(
-                'No se pudo obtener el listado de altas.'
-            );
-        }
-
-        const resumenJson =
-            await resumenResponse.json();
-
-        const altasJson =
-            await altasResponse.json();
-
-        if (!resumenJson.ok) {
-            throw new Error(
-                resumenJson.mensaje ||
-                'Error consultando resumen.'
-            );
-        }
-
-        if (!altasJson.ok) {
-            throw new Error(
-                altasJson.mensaje ||
-                'Error consultando altas.'
-            );
-        }
-
-        pintarResumen(
-            resumenJson.resultado
-        );
-
-        altasDashboard = Array.isArray(altasJson.resultado) ? altasJson.resultado : [];
-        cargarOpcionesFiltrosAltasDashboard();
-        pintarAltasDashboardFiltradas();
-
-        await cargarPedidosDashboard(
-            altasJson.resultado
-        );
-
-        document.getElementById(
-            'ultimaActualizacion'
-        ).textContent =
-            `Actualizado: ${new Date().toLocaleTimeString()}`;
-
-    } catch (error) {
-
-        mostrarError(
-            error.message
-        );
-
-    } finally {
-
-        document
-            .getElementById(
-                'dashboardPrincipal'
-            )
-            ?.removeAttribute(
-                'aria-busy'
-            );
-
-        btnActualizar.disabled = false;
-        btnActualizar.textContent =
-            'Actualizar';
+    async function cargarDatos(url, mensaje) {
+        const respuesta = await fetchEmpresa(url);
+        const json = await respuesta.json().catch(() => null);
+        if (!respuesta.ok || !json?.ok) throw new Error(json?.mensaje || mensaje);
+        return json.resultado;
     }
-}
 
+    const tareas = [];
+    if (permisos.seguimiento) {
+        tareas.push(cargarDatos(API_RESUMEN, 'No se pudo obtener el resumen ERP.').then(resumen => {
+            if (version === versionDashboard) pintarResumen(resumen);
+        }));
+    }
+    if (permisos.altas) {
+        const ruta = permisos.seguimiento ? API_ALTAS : '/api/altas';
+        tareas.push(cargarDatos(ruta, 'No se pudo obtener el listado de altas.').then(altas => {
+            if (version !== versionDashboard) return;
+            altasDashboard = Array.isArray(altas) ? altas : [];
+            cargarOpcionesFiltrosAltasDashboard();
+            pintarAltasDashboardFiltradas();
+            if (!permisos.seguimiento) {
+                document.getElementById('totalAltas').textContent = altasDashboard.length;
+                document.getElementById('altasOk').textContent =
+                    altasDashboard.filter(alta => alta.ESTADO === 'GENERADO_OK_EN_ERP').length;
+            }
+        }));
+    }
+    if (permisos.pedidos) tareas.push(cargarPedidosDashboard(version));
+    const resultados = await Promise.allSettled(tareas);
+    if (version !== versionDashboard) return;
+    const errores = resultados.filter(r => r.status === 'rejected').map(r => r.reason.message);
+    if (errores.length) mostrarError(errores.join(' '));
+    document.getElementById('ultimaActualizacion').textContent = 'Actualizado: ' + new Date().toLocaleTimeString();
+    document.getElementById('dashboardPrincipal')?.removeAttribute('aria-busy');
+    boton.disabled = false;
+    boton.textContent = 'Actualizar';
+}
 
 function pintarCargaDashboard() {
     document
@@ -597,13 +575,13 @@ function pintarTarjetasAltasDashboard(altas) {
           <div class="dashboard-alta-meta"><div><span>Campaña</span>${formatearAnoTemporada(alta)}</div><div><span>Tipo</span><strong>${escaparHtml(alta.TIPO_PRODUCTO || '-')}</strong></div><div><span>Licencia</span>${badgeLicencia(alta.LICENCIA_ALTA)}</div><div><span>Pares</span><strong>${cantidadPares.toLocaleString('es-AR')}</strong></div><div><span>Módulos</span><strong>${cantidadModulos.toLocaleString('es-AR')}</strong></div><div><span>ERP</span><strong>${confirmados}/${total} · ${porcentajeTexto}</strong></div></div>
           <div class="progress dashboard-alta-progress"><div class="progress-bar" style="width:${porcentaje}%"></div></div>
           <div class="dashboard-alta-file" title="${escaparHtml(alta.ARCHIVO_EXPORTADO || '-')}">${escaparHtml(alta.ARCHIVO_EXPORTADO || 'Sin archivo informado')}</div>
-          <div class="dashboard-alta-footer"><span>Creada ${escaparHtml(formatearFechaPedidoDashboard(alta.FECHA_CREACION))} · ${escaparHtml(alta.USUARIO_CREACION || 'SISTEMA')}</span><a class="btn btn-sm btn-outline-primary" href="/seguimiento/${encodeURIComponent(alta.ID_ALTA)}">Ver</a></div>
+          <div class="dashboard-alta-footer"><span>Creada ${escaparHtml(formatearFechaPedidoDashboard(alta.FECHA_CREACION))} · ${escaparHtml(alta.USUARIO_CREACION || 'SISTEMA')}</span><a class="btn btn-sm btn-outline-primary" href="/altas/${encodeURIComponent(alta.ID_ALTA)}/productos">Ver</a></div>
         </article>`;
     }).join('');
 }
 
 
-async function cargarPedidosDashboard(altasEmpresa) {
+async function cargarPedidosDashboard(version) {
 
     const contenedor =
         document.getElementById(
@@ -632,40 +610,13 @@ async function cargarPedidosDashboard(altasEmpresa) {
             );
         }
 
-        const idsAltasEmpresa =
-            new Set(
-                (Array.isArray(altasEmpresa)
-                    ? altasEmpresa
-                    : []
-                ).map(
-                    alta => Number(alta.ID_ALTA)
-                )
-            );
-
-        const altasPorId = new Map(
-            (Array.isArray(altasEmpresa) ? altasEmpresa : [])
-                .map(alta => [Number(alta.ID_ALTA), alta])
-        );
-
-        const pedidos =
-            (Array.isArray(data?.datos)
-                ? data.datos
-                : []
-            ).filter(
-                pedido =>
-                    idsAltasEmpresa.has(
-                        Number(pedido.ID_ALTA)
-                    )
-            )
-            .map(pedido => {
-                const alta = altasPorId.get(Number(pedido.ID_ALTA)) || {};
-                return {
-                    ...pedido,
-                    DETALLE_RUBRO_ALTA: alta.DETALLE_RUBRO || alta.CODIGO_RUBRO || '-',
-                    CODIGO_ANO_ALTA: alta.CODIGO_ANO || alta.DETALLE_ANO || alta.DETALLE_AÑO || alta.ANO || alta.AÑO || '-',
-                    DETALLE_TEMPORADA_ALTA: alta.DETALLE_TEMPORADA || alta.CODIGO_TEMPORADA || '-'
-                };
-            });
+        if (version !== versionDashboard) return;
+        const pedidos = (Array.isArray(data?.datos) ? data.datos : []).map(pedido => ({
+            ...pedido,
+            DETALLE_RUBRO_ALTA: pedido.DETALLE_RUBRO || pedido.CODIGO_RUBRO || '-',
+            CODIGO_ANO_ALTA: pedido.CODIGO_ANO || '-',
+            DETALLE_TEMPORADA_ALTA: pedido.DETALLE_TEMPORADA || pedido.CODIGO_TEMPORADA || '-'
+        }));
 
         pintarResumenPedidos(
             pedidos
@@ -676,6 +627,7 @@ async function cargarPedidosDashboard(altasEmpresa) {
         pintarPedidosDashboardFiltrados();
 
     } catch (error) {
+        if (version !== versionDashboard) return;
         pedidosDashboard = [];
         pintarResumenPedidos([]);
 

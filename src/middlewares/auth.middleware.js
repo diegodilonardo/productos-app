@@ -199,6 +199,32 @@ function resolverIdEmpresa(req) {
 }
 
 
+function permisoSeccionApi(req) {
+  switch (req.baseUrl) {
+    case '/api/altas': return 'puedeVerAltas';
+    case '/api/pedidos': return /^\/reportes(?:\/|$)/.test(req.path) ? null : 'puedeVerPedidos';
+    case '/api/seguimiento': return 'puedeVerSeguimiento';
+    case '/api/altas-maestros': return 'puedeVerMaestros';
+    case '/api/maestros': return /^\/consulta(?:\/|$)/.test(req.path) ? 'puedeVerMaestros' : null;
+    default: return null;
+  }
+}
+
+function comprobarSeccionApi(req, acceso) {
+  const permiso = permisoSeccionApi(req);
+  if (permiso && acceso?.[permiso] === false && !obtenerContextoUsuario(req)?.superAdmin) {
+    throw Object.assign(new Error('No tiene permiso para acceder a esta sección.'), { status: 403 });
+  }
+}
+
+function requerirSeccionWeb(permiso) {
+  return (req, res, next) => {
+    const usuario = req.session?.usuario;
+    if (usuario?.superAdmin || usuario?.empresas?.some(empresa => empresa[permiso] !== false)) return next();
+    return res.status(403).send('No tiene permiso para acceder a esta sección.');
+  };
+}
+
 function requerirEmpresa(req, res, next) {
 
   try {
@@ -209,6 +235,7 @@ function requerirEmpresa(req, res, next) {
     } =
       resolverIdEmpresa(req);
 
+    comprobarSeccionApi(req, acceso);
     req.idEmpresa =
       idEmpresa;
 
@@ -411,11 +438,13 @@ async function requerirAccesoAlta(req, res, next) {
       return res.status(403).json({ ok: false, mensaje: 'No tiene permisos para acceder a esta alta por marca, rubro o licencia.' });
     }
 
+    comprobarSeccionApi(req, acceso);
     req.idEmpresa = Number(alta.ID_EMPRESA);
     req.accesoEmpresa = acceso;
     req.altaSeguridad = alta;
     return next();
   } catch (error) {
+    if (error.status === 403) return res.status(403).json({ ok: false, mensaje: error.message });
     console.error(error);
     return res.status(500).json({ ok: false, mensaje: 'No se pudo validar el acceso al alta.' });
   }
@@ -483,11 +512,13 @@ async function requerirAccesoPedido(req, res, next) {
       return res.status(403).json({ ok: false, mensaje: 'No tiene permisos para acceder a este pedido por marca, rubro o licencia.' });
     }
 
+    comprobarSeccionApi(req, acceso);
     req.idEmpresa = Number(pedido.ID_EMPRESA);
     req.accesoEmpresa = acceso;
     req.pedidoSeguridad = pedido;
     return next();
   } catch (error) {
+    if (error.status === 403) return res.status(403).json({ ok: false, mensaje: error.message });
     console.error(error);
     return res.status(500).json({ ok: false, mensaje: 'No se pudo validar el acceso al pedido.' });
   }
@@ -565,6 +596,7 @@ module.exports = {
   obtenerAccesoEmpresa,
   resolverIdEmpresa,
   requerirEmpresa,
+  requerirSeccionWeb,
   requerirEscrituraEmpresa,
   requerirReportesEmpresa,
   requerirAccesoAlta,

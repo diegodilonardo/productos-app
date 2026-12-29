@@ -356,6 +356,20 @@ function actualizarPermisosNavbar(
       !puedeAdministrarUsuarios
     );
 
+  for (const [id, permiso] of [
+    ['navAltasMaestros', 'puedeVerMaestros'],
+    ['navAltas', 'puedeVerAltas'],
+    ['navPedidos', 'puedeVerPedidos'],
+    ['navSeguimiento', 'puedeVerSeguimiento'],
+    ['navNuevaAlta', 'puedeVerAltas'],
+  ]) {
+    const permitido = usuario?.superAdmin || (acceso ? acceso[permiso] !== false
+      : usuario?.empresas?.some(empresa => empresa[permiso] !== false));
+    const elemento = document.getElementById(id);
+    if (id === 'navNuevaAlta') elemento?.classList.toggle('d-none', !permitido || !puedeEscribir);
+    else elemento?.classList.toggle('d-none', !permitido);
+  }
+
   const puedeVerReportes =
     Boolean(usuario?.superAdmin) ||
     acceso?.puedeVerReportes === true ||

@@ -807,6 +807,16 @@ function crearTarjetaAcceso(acceso = {}, opciones = {}) {
         </div>
       </div>
 
+      <fieldset class="border rounded px-3 py-2 mb-3">
+        <legend class="float-none w-auto px-2 fs-6 mb-1">Acceso a solapas</legend>
+        <div class="d-flex flex-wrap gap-3">
+          <label class="form-check-label"><input class="form-check-input me-1" type="checkbox" data-permiso-solapa="puedeVerAltas" ${acceso.puedeVerAltas !== false ? 'checked' : ''}> Altas</label>
+          <label class="form-check-label"><input class="form-check-input me-1" type="checkbox" data-permiso-solapa="puedeVerPedidos" ${acceso.puedeVerPedidos !== false ? 'checked' : ''}> Pedidos</label>
+          <label class="form-check-label"><input class="form-check-input me-1" type="checkbox" data-permiso-solapa="puedeVerMaestros" ${acceso.puedeVerMaestros !== false ? 'checked' : ''}> Maestros</label>
+          <label class="form-check-label"><input class="form-check-input me-1" type="checkbox" data-permiso-solapa="puedeVerSeguimiento" ${acceso.puedeVerSeguimiento !== false ? 'checked' : ''}> Seguimiento</label>
+        </div>
+      </fieldset>
+
       <div class="form-check form-switch mb-3">
         <input class="form-check-input permiso-ver-reportes" type="checkbox" role="switch"
                id="permisoReportes${indice}" ${acceso.puedeVerReportes ? 'checked' : ''}>
@@ -1097,6 +1107,7 @@ function leerAccesosFormulario() {
       rubros: rubros.valores,
       todasLicencias: licencias.todos,
       licencias: licencias.valores,
+      ...Object.fromEntries([...tarjeta.querySelectorAll('[data-permiso-solapa]')].map(input => [input.dataset.permisoSolapa, input.checked])),
       puedeVerReportes: Boolean(tarjeta.querySelector('.permiso-ver-reportes')?.checked),
       puedeUsarTallesMixtos: Boolean(tarjeta.querySelector('.permiso-talles-mixtos')?.checked)
     });

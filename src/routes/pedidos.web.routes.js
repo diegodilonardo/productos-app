@@ -2,7 +2,7 @@ const express = require('express');
 
 const router = express.Router();
 
-const { validarSesionVigente } = require('../middlewares/auth.middleware');
+const { validarSesionVigente, requerirSeccionWeb } = require('../middlewares/auth.middleware');
 
 /* ============================================================
    LOGIN WEB
@@ -125,7 +125,7 @@ router.use(requerirAutenticacionWeb);
    PEDIDOS
    ============================================================ */
 
-router.get('/pedidos', (req, res) => {
+router.get('/pedidos', requerirSeccionWeb('puedeVerPedidos'), (req, res) => {
   res.render('pedidos/index', {
     title: 'Pedidos',
     pagina: 'pedidos',
@@ -134,7 +134,7 @@ router.get('/pedidos', (req, res) => {
   });
 });
 
-router.get('/pedidos/nuevo', (req, res) => {
+router.get('/pedidos/nuevo', requerirSeccionWeb('puedeVerPedidos'), (req, res) => {
   res.render('pedidos/nuevo', {
     title: 'Nuevo Pedido',
     pagina: 'pedidos',
@@ -153,7 +153,7 @@ router.get('/pedidos/reportes', requerirReportesWeb, (req, res) => {
   });
 });
 
-router.get('/pedidos/:id', (req, res) => {
+router.get('/pedidos/:id', requerirSeccionWeb('puedeVerPedidos'), (req, res) => {
   res.render('pedidos/detalle', {
     title: 'Detalle Pedido',
     pagina: 'pedidos',

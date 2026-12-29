@@ -2,7 +2,7 @@ const express = require('express');
 
 const router = express.Router();
 
-const { validarSesionVigente } = require('../middlewares/auth.middleware');
+const { validarSesionVigente, requerirSeccionWeb } = require('../middlewares/auth.middleware');
 
 /* ============================================================
    AUTENTICACION WEB GLOBAL
@@ -169,6 +169,10 @@ router.get('/dashboard', (req, res) => {
    ALTAS
    ============================================================ */
 
+router.use('/altas', requerirSeccionWeb('puedeVerAltas'));
+router.use('/altas-maestros', requerirSeccionWeb('puedeVerMaestros'));
+router.use('/seguimiento', requerirSeccionWeb('puedeVerSeguimiento'));
+
 router.get('/altas', (req, res) => {
   res.render('altas/index', {
     title: 'Altas de Productos',
@@ -277,7 +281,7 @@ router.get(
     res.render('usuarios/index', {
       title: 'Usuarios y Permisos',
       pagina: 'usuarios',
-      script: '/js/usuarios-admin-v2f.js?v=5',
+      script: '/js/usuarios-admin-v2f.js?v=6',
       esSuperAdmin: Boolean(req.session?.usuario?.superAdmin)
     });
   }

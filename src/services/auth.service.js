@@ -157,6 +157,10 @@ async function construirContextoUsuario(usuarioDb) {
 
       puedeVerReportes:
         Boolean(acceso.PUEDE_VER_REPORTES),
+      puedeVerAltas: Boolean(acceso.PUEDE_VER_ALTAS ?? true),
+      puedeVerPedidos: Boolean(acceso.PUEDE_VER_PEDIDOS ?? true),
+      puedeVerMaestros: Boolean(acceso.PUEDE_VER_MAESTROS ?? true),
+      puedeVerSeguimiento: Boolean(acceso.PUEDE_VER_SEGUIMIENTO ?? true),
 
       puedeUsarTallesMixtos:
         Boolean(acceso.PUEDE_USAR_TALLES_MIXTOS),

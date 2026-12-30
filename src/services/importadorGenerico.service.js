@@ -407,7 +407,7 @@ async function importarMaestroGenerico(
 
             // El archivo de ENZO incluye también otra marca y rubros fuera del alcance operativo.
             if (empresa.codigoEmpresa === '12000') {
-                if (maestro.tabla === 'MAESTRO_MARCAS' && registro.CODIGO_MARCA !== '2000') continue;
+                if (maestro.tabla === 'MAESTRO_MARCAS' && !['43', '2000'].includes(registro.CODIGO_MARCA)) continue;
                 if (maestro.tabla === 'MAESTRO_RUBROS' && !['1', '2', '3'].includes(registro.CODIGO_RUBRO)) continue;
             }
 
